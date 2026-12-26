@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - "brain/**"
+      - "functions/**"
       - ".github/workflows/brain-ci.yml"
   push:
     branches: [main]
     paths:
       - "brain/**"
+      - "functions/**"
       - ".github/workflows/brain-ci.yml"
 
 jobs:
