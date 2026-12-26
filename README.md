@@ -96,7 +96,7 @@ The Pages dashboard uses an isolated owner-login layer. It does not modify the R
 - Sessions expire after 30 minutes idle or 12 hours absolute. Logout revokes the server-side session.
 - Login is limited to 5 attempts per IP per 15-minute window.
 - The Worker still requires the private Pages-to-Worker bearer secret as well as a valid owner session.
-- This is a single-owner password gate, not MFA or a full identity provider. The pepper prevents a database-only leak from exposing a reusable password hash; if both the Worker secret and D1 are compromised, the verifier is fast to test offline. Therefore use a genuinely random 20+ character passphrase, protect both secrets, and rotate them if exposed.
+- This is a single-owner password gate, not MFA or a full identity provider. The separate pepper means compromise of only one of the two Worker secrets is not enough to verify guesses offline; if both secrets are compromised, the verifier is fast to test offline. Therefore use a genuinely random 20+ character passphrase, protect both secrets, and rotate them if exposed.
 
 ### Owner setup (manual Cloudflare secrets; no payment card required)
 
