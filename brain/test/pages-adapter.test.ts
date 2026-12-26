@@ -12,7 +12,7 @@ function context(body: string, options: { origin?: string; contentType?: string;
     "Content-Type": options.contentType ?? "text/plain;charset=UTF-8",
   });
   if (options.origin !== undefined) headers.set("Origin", options.origin);
-  if (options.cookie) headers.set("Cookie", options.cookie);
+  headers.set("Cookie", options.cookie ?? `__Host-jarvis_session=${"A".repeat(43)}`);
   if (options.clientIp) headers.set("CF-Connecting-IP", options.clientIp);
   return {
     request: new Request("https://dashboard.example/api/ask", {
@@ -67,7 +67,7 @@ test("adapter reuses the HttpOnly conversation cookie", async () => {
   try {
     const response = await onRequestPost(context("Next", {
       origin: "https://dashboard.example",
-      cookie: "other=value; jarvis_conversation=conversation_123",
+      cookie: `__Host-jarvis_session=${"A".repeat(43)}; other=value; jarvis_conversation=conversation_123`,
     }));
     assert.equal(response.status, 200);
     assert.equal(conversationId, "conversation_123");
