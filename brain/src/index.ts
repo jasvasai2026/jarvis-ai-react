@@ -1,6 +1,9 @@
+import { createOwnerSession, revokeOwnerSession, verifyOwnerPassword, verifyOwnerSession } from "./auth.js";
+
 export interface Env {
   DB: D1Database;
   JARVIS_API_TOKEN: string;
+  JARVIS_OWNER_PASSWORD_HASH?: string;
   OPENAI_API_KEY: string;
   OPENAI_MODEL: string;
   OPENAI_BASE_URL?: string;
@@ -52,9 +55,9 @@ async function authorized(request: Request, env: Env): Promise<boolean> {
   return mismatch === 0;
 }
 
-async function rateLimit(request: Request, env: Env, keyPrefix = "ip", ipOverride?: string): Promise<boolean> {
+async function rateLimit(request: Request, env: Env, keyPrefix = "ip", ipOverride?: string, maxRequests = 30, windowMs = 60_000): Promise<boolean> {
   const ip = ipOverride ?? request.headers.get("CF-Connecting-IP") ?? "unknown";
-  const now = Math.floor(Date.now() / 60000) * 60000;
+  const now = Math.floor(Date.now() / windowMs) * windowMs;
   const key = `${keyPrefix}:${ip}`;
   await env.DB.prepare(`
     INSERT INTO rate_limits (ip, window_start, request_count)
@@ -64,7 +67,7 @@ async function rateLimit(request: Request, env: Env, keyPrefix = "ip", ipOverrid
       window_start = excluded.window_start
   `).bind(key, now).run();
   const row = await env.DB.prepare("SELECT request_count FROM rate_limits WHERE ip = ?").bind(key).first<{ request_count: number }>();
-  return (row?.request_count ?? 0) <= 30;
+  return (row?.request_count ?? 0) <= maxRequests;
 }
 
 /** Validate the edge-forwarded visitor IP; only trusted Pages requests should supply it. */
@@ -222,6 +225,37 @@ export default {
           return withCors(json({ error: "Rate limit exceeded. Try again in a minute." }, 429), cors);
         }
         return withCors(json({ error: "Unauthorized." }, 401), cors);
+      }
+
+      const sessionToken = request.headers.get("X-Jarvis-Session");
+      if (request.method === "POST" && url.pathname === "/v1/auth/login") {
+        if (!await rateLimit(request, env, "login", undefined, 5, 15 * 60_000)) {
+          return withCors(json({ error: "Too many login attempts. Try again in 15 minutes." }, 429), cors);
+        }
+        const body = await readJson<{ password?: unknown }>(request, 4096);
+        const password = typeof body?.password === "string" ? body.password : "";
+        if (!env.JARVIS_OWNER_PASSWORD_HASH) {
+          return withCors(json({ error: "Owner login is not configured." }, 503), cors);
+        }
+        if (!await verifyOwnerPassword(password, env.JARVIS_OWNER_PASSWORD_HASH)) {
+          return withCors(json({ error: "Invalid owner credentials." }, 401), cors);
+        }
+        const session = await createOwnerSession(env);
+        return withCors(json({ token: session.token, expiresAt: session.expiresAt }), cors);
+      }
+      if (request.method === "POST" && url.pathname === "/v1/auth/verify") {
+        const valid = await verifyOwnerSession(env, sessionToken);
+        return withCors(json({ authenticated: valid }, valid ? 200 : 401), cors);
+      }
+      if (request.method === "POST" && url.pathname === "/v1/auth/logout") {
+        await revokeOwnerSession(env, sessionToken);
+        return withCors(json({ loggedOut: true }), cors);
+      }
+
+      // Every owner data operation now requires a live, server-stored session in addition to
+      // the private Pages-to-Worker bearer token.
+      if (!await verifyOwnerSession(env, sessionToken)) {
+        return withCors(json({ error: "Owner session required." }, 401), cors);
       }
       // Pages forwards the visitor IP from Cloudflare's edge. This prevents all dashboard users
       // from sharing one throttle bucket at the Pages-to-Worker hop.
