@@ -11,7 +11,6 @@
     "db:remote": "wrangler d1 migrations apply jarvis-brain-db --remote"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20261226.0",
     "typescript": "^5.9.3",
     "wrangler": "^4.54.0"
   }
