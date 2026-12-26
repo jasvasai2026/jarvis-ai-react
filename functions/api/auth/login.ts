@@ -22,7 +22,7 @@ export const onRequestPost = async ({ request, env }: Context): Promise<Response
   try { body = await request.text(); } catch { return response(303, "/login?error=1"); }
   if (new TextEncoder().encode(body).byteLength > 4096) return response(303, "/login?error=1");
   const password = new URLSearchParams(body).get("password") ?? "";
-  if (password.length < 14 || password.length > 1024) return response(303, "/login?error=1");
+  if (password.length < 20 || password.length > 1024) return response(303, "/login?error=1");
 
   try {
     const headers = new Headers({
