@@ -20,7 +20,20 @@ export const onRequest = async ({ request, env, next }: Context): Promise<Respon
       valid = check.ok;
     } catch { valid = false; }
   }
-  if (valid) return next();
+  if (valid) {
+    const response = await next();
+    if (!wantsHtml) return response;
+    // Never allow an authenticated dashboard document to be cached and replayed
+    // to another browser without its own owner session.
+    const headers = new Headers(response.headers);
+    headers.set("Cache-Control", "private, no-store");
+    headers.append("Vary", "Cookie");
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
   if (isApi) return new Response(JSON.stringify({ error: "Owner login required." }), {
     status: 401, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
