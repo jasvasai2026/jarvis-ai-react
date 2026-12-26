@@ -7,12 +7,13 @@ const env = {
   JARVIS_API_TOKEN: "server-only-owner-secret",
 };
 
-function context(body: string, options: { origin?: string; contentType?: string; cookie?: string; env?: typeof env } = {}) {
+function context(body: string, options: { origin?: string; contentType?: string; cookie?: string; clientIp?: string; env?: typeof env } = {}) {
   const headers = new Headers({
     "Content-Type": options.contentType ?? "text/plain;charset=UTF-8",
   });
   if (options.origin !== undefined) headers.set("Origin", options.origin);
   if (options.cookie) headers.set("Cookie", options.cookie);
+  if (options.clientIp) headers.set("CF-Connecting-IP", options.clientIp);
   return {
     request: new Request("https://dashboard.example/api/ask", {
       method: "POST",
@@ -25,11 +26,12 @@ function context(body: string, options: { origin?: string; contentType?: string;
 
 test("same-origin adapter sends the owner token only server-to-server and returns plain text", async () => {
   const originalFetch = globalThis.fetch;
-  let sent: { url: string; authorization: string | null; body: { message: string; conversationId: string } } | undefined;
+  let sent: { url: string; authorization: string | null; clientIp: string | null; body: { message: string; conversationId: string } } | undefined;
   globalThis.fetch = async (input, init) => {
     sent = {
       url: String(input),
       authorization: new Headers(init?.headers).get("Authorization"),
+      clientIp: new Headers(init?.headers).get("X-Jarvis-Client-IP"),
       body: JSON.parse(String(init?.body)),
     };
     return new Response(JSON.stringify({ reply: "Hello, Sir." }), {
@@ -39,12 +41,13 @@ test("same-origin adapter sends the owner token only server-to-server and return
   };
 
   try {
-    const response = await onRequestPost(context("Salam", { origin: "https://dashboard.example" }));
+    const response = await onRequestPost(context("Salam", { origin: "https://dashboard.example", clientIp: "203.0.113.44" }));
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("Content-Type"), "text/plain; charset=utf-8");
     assert.equal(await response.text(), "Hello, Sir.");
     assert.equal(sent?.url, "https://brain.example/v1/chat");
     assert.equal(sent?.authorization, "Bearer server-only-owner-secret");
+    assert.equal(sent?.clientIp, "203.0.113.44");
     assert.equal(sent?.body.message, "Salam");
     assert.match(sent?.body.conversationId ?? "", /^[a-f0-9-]{36}$/i);
     assert.match(response.headers.get("Set-Cookie") ?? "", /HttpOnly; Secure; SameSite=Lax/);
