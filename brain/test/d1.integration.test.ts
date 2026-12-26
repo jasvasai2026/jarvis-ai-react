@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import test, { after, before } from "node:test";
+import { createTestHarness } from "wrangler";
+
+// Wrangler's test harness uses a local D1 database. It never connects to the
+// production database configured by the same wrangler.toml.
+const server = createTestHarness({
+  workers: [
+    {
+      configPath: "./wrangler.toml",
+      vars: {
+        ALLOWED_ORIGIN: "https://jarvis.example",
+      },
+      secrets: {
+        JARVIS_API_TOKEN: "integration-test-owner-token",
+        OPENAI_API_KEY: "integration-test-provider-key",
+      },
+    },
+  ],
+});
+
+const worker = server.getWorker();
+
+function request(
+  path: string,
+  options: {
+    method?: string;
+    body?: unknown;
+    token?: string | null;
+    ip?: string;
+    origin?: string;
+  } = {},
+) {
+  const headers = new Headers({
+    "CF-Connecting-IP": options.ip ?? "203.0.113.20",
+    Origin: options.origin ?? "https://jarvis.example",
+  });
+  if (options.token !== null) {
+    headers.set("Authorization", `Bearer ${options.token ?? "integration-test-owner-token"}`);
+  }
+  if (options.body !== undefined) headers.set("Content-Type", "application/json");
+
+  return server.fetch(`https://jarvis-brain.test${path}`, {
+    method: options.method ?? "GET",
+    headers,
+    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+  });
+}
+
+before(async () => {
+  await server.listen();
+  await worker.applyD1Migrations("DB");
+});
+
+after(async () => {
+  await server.close();
+});
+
+test("real local D1 applies all JARVIS Brain schema migrations", async () => {
+  const env = await worker.getEnv();
+  const result = await env.DB.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?)",
+  )
+    .bind("chat_messages", "memories", "rate_limits")
+    .all<{ name: string }>();
+
+  assert.deepEqual(
+    new Set((result.results ?? []).map((row) => row.name)),
+    new Set(["chat_messages", "memories", "rate_limits"]),
+  );
+});
+
+test("Worker health and owner authentication run against the real D1 binding", async () => {
+  const health = await request("/health", { token: null });
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), {
+    service: "jarvis-brain",
+    status: "ok",
+    aiConfigured: true,
+  });
+  assert.equal(health.headers.get("Access-Control-Allow-Origin"), "https://jarvis.example");
+
+  const unauthorized = await request("/v1/memories", { token: null });
+  assert.equal(unauthorized.status, 401);
+});
+
+test("memory create, list and delete persist through local D1", async () => {
+  const created = await request("/v1/memories", {
+    method: "POST",
+    body: { category: "integration", content: "D1 persistence check" },
+  });
+  assert.equal(created.status, 201);
+  const saved = await created.json() as { id: string; saved: boolean };
+  assert.equal(saved.saved, true);
+
+  const listed = await request("/v1/memories");
+  assert.equal(listed.status, 200);
+  const listBody = await listed.json() as {
+    memories: Array<{ id: string; category: string; content: string }>;
+  };
+  assert.ok(listBody.memories.some((item) =>
+    item.id === saved.id &&
+    item.category === "integration" &&
+    item.content === "D1 persistence check"
+  ));
+
+  const env = await worker.getEnv();
+  const stored = await env.DB.prepare("SELECT content FROM memories WHERE id = ?")
+    .bind(saved.id)
+    .first<{ content: string }>();
+  assert.equal(stored?.content, "D1 persistence check");
+
+  const deleted = await request(`/v1/memories/${saved.id}`, { method: "DELETE" });
+  assert.equal(deleted.status, 200);
+  const afterDelete = await env.DB.prepare("SELECT id FROM memories WHERE id = ?")
+    .bind(saved.id)
+    .first();
+  assert.equal(afterDelete, null);
+});
+
+test("D1-backed per-IP rate limiting blocks the 31st request in a window", async () => {
+  const ip = "203.0.113.31";
+  for (let index = 0; index < 30; index += 1) {
+    const response = await request("/v1/memories", { ip });
+    assert.equal(response.status, 200, `request ${index + 1} should be allowed`);
+  }
+
+  const blocked = await request("/v1/memories", { ip });
+  assert.equal(blocked.status, 429);
+
+  const env = await worker.getEnv();
+  const counter = await env.DB.prepare(
+    "SELECT request_count FROM rate_limits WHERE ip = ?",
+  )
+    .bind(ip)
+    .first<{ request_count: number }>();
+  assert.equal(counter?.request_count, 31);
+});
