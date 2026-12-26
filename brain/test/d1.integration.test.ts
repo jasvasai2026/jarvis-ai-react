@@ -28,6 +28,7 @@ function request(
     body?: unknown;
     token?: string | null;
     ip?: string;
+    trustedClientIp?: string;
     origin?: string;
   } = {},
 ) {
@@ -38,6 +39,7 @@ function request(
   if (options.token !== null) {
     headers.set("Authorization", `Bearer ${options.token ?? "integration-test-owner-token"}`);
   }
+  if (options.trustedClientIp) headers.set("X-Jarvis-Client-IP", options.trustedClientIp);
   if (options.body !== undefined) headers.set("Content-Type", "application/json");
 
   return server.fetch(`https://jarvis-brain.test${path}`, {
@@ -132,7 +134,7 @@ test("D1-backed per-IP rate limiting blocks the 31st request in a window", async
   const counter = await env.DB.prepare(
     "SELECT request_count FROM rate_limits WHERE ip = ?",
   )
-    .bind(ip)
+    .bind(`owner:${ip}`)
     .first<{ request_count: number }>();
   assert.equal(counter?.request_count, 31);
 });
@@ -151,12 +153,38 @@ test("D1-backed rate limiting blocks repeated invalid owner-token attempts", asy
   const counter = await env.DB.prepare(
     "SELECT request_count FROM rate_limits WHERE ip = ?",
   )
-    .bind(ip)
+    .bind(`unauthorized:${ip}`)
     .first<{ request_count: number }>();
   assert.equal(counter?.request_count, 31);
 });
 
-test("scheduled cleanup removes stale rate-limit rows and keeps recent rows", async () => {
+
+test("authenticated forwarded visitor IPs receive separate rate-limit buckets", async () => {
+  const firstIp = "203.0.113.51";
+  const secondIp = "2001:db8::52";
+  for (let index = 0; index < 30; index += 1) {
+    const first = await request("/v1/memories", { trustedClientIp: firstIp });
+    const second = await request("/v1/memories", { trustedClientIp: secondIp });
+    assert.equal(first.status, 200, `first visitor request ${index + 1} should be allowed`);
+    assert.equal(second.status, 200, `second visitor request ${index + 1} should be allowed`);
+  }
+
+  const firstBlocked = await request("/v1/memories", { trustedClientIp: firstIp });
+  const secondAllowed = await request("/v1/memories", { trustedClientIp: secondIp });
+  assert.equal(firstBlocked.status, 429);
+  assert.equal(secondAllowed.status, 200);
+
+  const env = await worker.getEnv();
+  const firstCounter = await env.DB.prepare("SELECT request_count FROM rate_limits WHERE ip = ?")
+    .bind(`owner:${firstIp}`)
+    .first<{ request_count: number }>();
+  const secondCounter = await env.DB.prepare("SELECT request_count FROM rate_limits WHERE ip = ?")
+    .bind(`owner:${secondIp}`)
+    .first<{ request_count: number }>();
+  assert.equal(firstCounter?.request_count, 31);
+  assert.equal(secondCounter?.request_count, 30);
+});
+\ntest("scheduled cleanup removes stale rate-limit rows and keeps recent rows", async () => {
   const env = await worker.getEnv();
   const now = Date.now();
   const staleIp = "203.0.113.40";
