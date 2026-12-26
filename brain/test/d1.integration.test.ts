@@ -164,9 +164,11 @@ test("authenticated forwarded visitor IPs receive separate rate-limit buckets", 
   const secondIp = "2001:db8::52";
   for (let index = 0; index < 30; index += 1) {
     const first = await request("/v1/memories", { trustedClientIp: firstIp });
-    const second = await request("/v1/memories", { trustedClientIp: secondIp });
     assert.equal(first.status, 200, `first visitor request ${index + 1} should be allowed`);
-    assert.equal(second.status, 200, `second visitor request ${index + 1} should be allowed`);
+    if (index < 29) {
+      const second = await request("/v1/memories", { trustedClientIp: secondIp });
+      assert.equal(second.status, 200, `second visitor request ${index + 1} should be allowed`);
+    }
   }
 
   const firstBlocked = await request("/v1/memories", { trustedClientIp: firstIp });
