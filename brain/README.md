@@ -4,7 +4,7 @@ A standalone AI backend. It does not use n8n and does not modify the React dashb
 
 ## Included in this first backend slice
 
-- Authenticated owner-only API using a server-side bearer token.
+- Owner-only API requiring both a server-side Pages-to-Worker bearer token and a live owner session.
 - OpenAI Responses API provider adapter (default model: `gpt-6-luna`).
 - D1-backed conversation history.
 - D1-backed long-term memory (create/list/delete).
@@ -17,10 +17,13 @@ A standalone AI backend. It does not use n8n and does not modify the React dashb
 
 1. Create a D1 database named `jarvis-brain-db`.
 2. Copy its database ID into `wrangler.toml`.
-3. Apply `migrations/0001_init.sql` with `npm run db:remote`.
-4. Set secrets:
-   - `JARVIS_API_TOKEN`: generate a long random secret; keep it private.
+3. Apply all migrations with `npm run db:remote` (including `0002_auth_sessions.sql`).
+4. Generate owner credentials locally with `npm run auth:hash`. Use a genuinely random passphrase of at least 20 characters. The command prints `JARVIS_AUTH_PEPPER` and `JARVIS_OWNER_PASSWORD_HASH`.
+5. Set encrypted Worker secrets:
+   - `JARVIS_API_TOKEN`: generate a long random server-to-server secret; keep it private.
    - `OPENAI_API_KEY`: provider key.
+   - `JARVIS_AUTH_PEPPER`: generated 256-bit pepper.
+   - `JARVIS_OWNER_PASSWORD_HASH`: generated salted HMAC verifier.
 5. Confirm `OPENAI_MODEL` is enabled for your OpenAI API project and review current API pricing.
 6. Deploy with `npm run deploy`.
 
@@ -39,15 +42,19 @@ Never put provider keys or the owner token in browser code, Git, or a `VITE_*` v
 - `POST /v1/memories` — JSON: `{"category":"preference","content":"..." }`
 - `DELETE /v1/memories/:id` — delete a saved memory.
 
-All `/v1/*` routes require `Authorization: Bearer <JARVIS_API_TOKEN>`. Chat requests are sent to the OpenAI Responses API; the model is configured in `wrangler.toml`.
+All owner data routes require `Authorization: Bearer <JARVIS_API_TOKEN>` plus a valid `X-Jarvis-Session`. `POST /v1/auth/login` verifies the owner password and issues a random session; `POST /v1/auth/verify` checks it; `POST /v1/auth/logout` revokes it. Chat requests are sent to the OpenAI Responses API; the model is configured in `wrangler.toml`.
 
 ## Current limitations
 
 This is the first independent brain service, not a finished autonomous agent. It has no tools, Gmail/WhatsApp access, voice provider, device control, or semantic/vector memory search yet. Do not expose it publicly until secrets, D1, deployment, and end-to-end authentication tests are complete.
 
-## Required owner-only access gate before public deployment
+## Owner login gate before public deployment
 
-The dashboard's Pages `/api/ask` adapter is not a login system. Same-origin checks and hidden server secrets do not make a public page owner-only. Before enabling AI chat or deploying this adapter, protect the Pages hostname with a Cloudflare Access self-hosted application and an allow policy limited to the owner's identity. Access is not currently enabled on the Cloudflare account, so this prerequisite is still outstanding. The Pages Function must also validate the `Cf-Access-Jwt-Assertion` against the Access team's JWKS, issuer, and application audience; do not treat the presence of the header alone as proof. Configure this before production use. Public chat must not be exposed while saved owner memories are injected into prompts.
+Cloudflare Access is not required for this card-free setup. The Pages project adds a separate login page and middleware. Anonymous dashboard document requests are redirected to `/login`; API requests are rejected. The Pages Function validates the opaque session against the Brain Worker before serving protected dashboard routes. The Worker stores only SHA-256 session-token hashes in D1, enforces a 30-minute idle timeout and 12-hour absolute lifetime, and revokes sessions on logout. The browser cookie is `HttpOnly; Secure; SameSite=Strict` with the `__Host-` prefix.
+
+Cloudflare Workers Free has a 10 ms CPU budget, so the owner password verifier uses HMAC-SHA256 with a separate 256-bit Worker secret (pepper) and random salt rather than an expensive password KDF. This is a deliberate Free-plan trade-off, not equivalent to a memory-hard password hash. Use a genuinely random passphrase of at least 20 characters. If both Worker secrets are exposed, the verifier can be tested offline. Login is limited to five attempts per IP per 15-minute window. This is a single-owner password gate, not MFA.
+
+Do not expose the Brain endpoint until the new D1 migration is applied, all secrets are configured, the Worker and Pages code are deployed, and owner login plus anonymous-denial tests pass. No production deployment or migration is performed by this PR.
 
 ## Connect the existing Cloudflare Pages dashboard
 
@@ -57,12 +64,14 @@ Configure these values in the **Cloudflare Pages project** for the dashboard (Pr
 
 - Build-time variable: `VITE_LLM=on`.
 - Pages Function runtime variable: `JARVIS_BRAIN_URL=https://<your-deployed-brain-worker>.workers.dev`.
-- Pages Function secret: `JARVIS_API_TOKEN` (the same owner token configured as a secret on the Brain Worker).
+- Pages Function secret: `JARVIS_API_TOKEN` (the same server-to-server token configured on the Brain Worker).
 
 Configure these **Worker secrets** on the Brain Worker:
 
-- `JARVIS_API_TOKEN`: a long random owner-only secret.
+- `JARVIS_API_TOKEN`: a long random server-to-server secret.
 - `OPENAI_API_KEY`: the provider API key.
+- `JARVIS_AUTH_PEPPER`: generated 256-bit pepper.
+- `JARVIS_OWNER_PASSWORD_HASH`: generated salted HMAC verifier.
 
 Do not put either secret in a `VITE_*` variable, browser storage, source code, or Git. The Pages Function is only a secure proxy; it does not make the Brain live until the Worker is deployed and its secrets are configured.
 
