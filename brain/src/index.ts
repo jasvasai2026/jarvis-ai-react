@@ -151,7 +151,7 @@ async function chat(request: Request, env: Env): Promise<Response> {
     .flatMap((item) => item.content ?? [])
     .filter((part) => part.type === "output_text")
     .map((part) => part.text ?? "");
-  const reply = (result.output_text || outputParts.join("\\n")).trim();
+  const reply = (result.output_text || outputParts.join("\n")).trim();
   if (!reply) return json({ error: "AI provider returned an empty response." }, 502);
 
   const timestamp = new Date().toISOString();
