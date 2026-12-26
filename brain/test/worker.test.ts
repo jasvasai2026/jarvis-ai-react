@@ -123,7 +123,7 @@ test("chat calls provider and persists both sides of the conversation", async ()
     }), { status: 200, headers: { "Content-Type": "application/json" } });
   };
   db.memories = Array.from({ length: 12 }, (_, index) => ({
-    id: String(index), category: "test", content: index === 0 ? "Owner context memory" : "x".repeat(3000), created_at: new Date().toISOString(),
+    id: String(index), category: "test", content: index === 11 ? "Owner context memory" : "x".repeat(3000), created_at: new Date().toISOString(),
   }));
   try {
     const response = await worker.fetch(request("/v1/chat", "POST", JSON.stringify({
