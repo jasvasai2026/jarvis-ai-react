@@ -9,6 +9,6 @@ database_id = "65961fff-40d5-421c-9730-180905219295"
 migrations_dir = "migrations"
 
 [vars]
-OPENAI_MODEL = "gpt-4.1-mini"
+OPENAI_MODEL = "gpt-6-luna"
 OPENAI_BASE_URL = "https://api.openai.com/v1"
 ALLOWED_ORIGIN = "https://jarvis-react-public-preview.pages.dev"
