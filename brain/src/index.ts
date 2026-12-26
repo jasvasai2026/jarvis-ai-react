@@ -229,7 +229,7 @@ export default {
 
       const sessionToken = request.headers.get("X-Jarvis-Session");
       if (request.method === "POST" && url.pathname === "/v1/auth/login") {
-        if (!await rateLimit(request, env, "login", undefined, 5, 15 * 60_000)) {
+        if (!await rateLimit(request, env, "login", trustedClientIp(request) ?? undefined, 5, 15 * 60_000)) {
           return withCors(json({ error: "Too many login attempts. Try again in 15 minutes." }, 429), cors);
         }
         const body = await readJson<{ password?: unknown }>(request, 4096);
