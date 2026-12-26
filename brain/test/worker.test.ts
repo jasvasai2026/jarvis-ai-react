@@ -142,3 +142,41 @@ test("chat calls provider and persists both sides of the conversation", async ()
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("multi-part provider text is joined with a newline", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    output: [{
+      type: "message",
+      content: [
+        { type: "output_text", text: "First paragraph." },
+        { type: "output_text", text: "Second paragraph." },
+      ],
+    }],
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  try {
+    const response = await worker.fetch(request("/v1/chat", "POST", JSON.stringify({
+      message: "Give me two paragraphs.",
+      conversationId: "multipart_123",
+    })), env);
+    assert.equal(response.status, 200);
+    const result = await response.json() as { reply: string };
+    assert.equal(result.reply, "First paragraph.\nSecond paragraph.");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("unapproved browser origins do not receive CORS permission", async () => {
+  const hostileRequest = new Request("https://brain.example/v1/memories", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://attacker.example",
+      "Access-Control-Request-Method": "GET",
+    },
+  });
+  const response = await worker.fetch(hostileRequest, env);
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), null);
+});
