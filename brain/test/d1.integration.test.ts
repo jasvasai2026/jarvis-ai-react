@@ -20,6 +20,7 @@ const server = createTestHarness({
       vars: {
         ALLOWED_ORIGIN: "https://jarvis.example",
         AI_PROVIDER: "openai",
+        OPENAI_MODEL: "integration-test-model",
       },
       secrets: {
         JARVIS_API_TOKEN: "integration-test-owner-token",
