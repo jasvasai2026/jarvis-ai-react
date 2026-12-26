@@ -80,7 +80,7 @@ function request(path: string, method = "GET", body?: string, auth = true) {
 test("health is public and reports provider configuration", async () => {
   const response = await worker.fetch(request("/health", "GET", undefined, false), env);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { service: "jarvis-brain", status: "ok", aiConfigured: true });
+  assert.deepEqual(await response.json(), { service: "jarvis-brain", status: "ok", aiConfigured: true, provider: "openai" });
 });
 
 test("protected endpoints reject missing owner token", async () => {

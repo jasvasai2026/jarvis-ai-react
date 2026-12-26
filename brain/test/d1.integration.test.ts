@@ -96,6 +96,7 @@ test("Worker health and owner authentication run against the real D1 binding", a
     service: "jarvis-brain",
     status: "ok",
     aiConfigured: true,
+    provider: "openai",
   });
   assert.equal(health.headers.get("Access-Control-Allow-Origin"), "https://jarvis.example");
 
