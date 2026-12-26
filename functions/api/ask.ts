@@ -61,7 +61,7 @@ export const onRequestPost = async ({ request, env }: PagesContext): Promise<Res
   if (!env.JARVIS_BRAIN_URL || !env.JARVIS_API_TOKEN) {
     return jsonError("JARVIS Brain connection is not configured.", 503);
   }
-  const sessionToken = request.headers.get("Cookie")?.match(/(?:^|;\\s*)__Host-jarvis_session=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
+  const sessionToken = request.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-jarvis_session=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
   if (!sessionToken) return jsonError("Owner login required.", 401);
 
   const contentType = request.headers.get("Content-Type") ?? "";
