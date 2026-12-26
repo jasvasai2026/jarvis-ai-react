@@ -8,7 +8,7 @@ on:
       - ".github/workflows/brain-ci.yml"
       - ".github/workflows/deploy-cloudflare-pages.yml"
   push:
-    branches: [main]
+    branches: [main, feature/standalone-jarvis-brain]
     paths:
       - "brain/**"
       - "functions/**"
