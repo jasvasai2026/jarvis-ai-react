@@ -6,6 +6,7 @@ on:
       - "brain/**"
       - "functions/**"
       - ".github/workflows/brain-ci.yml"
+      - ".github/workflows/deploy-cloudflare-pages.yml"
   push:
     branches: [main]
     paths:
@@ -27,3 +28,17 @@ jobs:
       - run: npm install --no-package-lock
       - run: npm run typecheck
       - run: npm test
+
+  dashboard-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build dashboard with Brain chat enabled
+        run: npm run build
+        env:
+          VITE_LLM: on
