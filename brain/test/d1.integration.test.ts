@@ -11,7 +11,7 @@ const TEST_PASSWORD = "Jarvis-Integration-Owner-Password-2026";
 const TEST_SALT = Buffer.alloc(16, 7);
 const TEST_PEPPER = Buffer.alloc(32, 9);
 const TEST_VERIFIER = createHmac("sha256", TEST_PEPPER).update(Buffer.concat([TEST_SALT, Buffer.from(TEST_PASSWORD)])).digest("base64");
-const TEST_PASSWORD_HASH = `hmac-sha256${TEST_SALT.toString("base64")}${TEST_VERIFIER}`;
+const TEST_PASSWORD_HASH = "hmac-sha256$" + TEST_SALT.toString("base64") + "$" + TEST_VERIFIER;
 
 const server = createTestHarness({
   workers: [
