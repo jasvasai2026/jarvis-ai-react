@@ -82,17 +82,22 @@ export const onRequestPost = async ({ request, env }: PagesContext): Promise<Res
   }
 
   const cookies = request.headers.get("Cookie") ?? "";
-  const cookieValue = cookies.match(/(?:^|;\s*)jarvis_conversation=([a-zA-Z0-9_-]{8,80})(?:;|$)/)?.[1];
+  const cookieValue = cookies.match(/(?:^|;\\s*)jarvis_conversation=([a-zA-Z0-9_-]{8,80})(?:;|$)/)?.[1];
   const conversationId = cookieValue ?? crypto.randomUUID();
 
   let upstream: Response;
   try {
-    upstream = await fetch(env.JARVIS_BRAIN_URL.replace(/\/$/, "") + "/v1/chat", {
+    const headers = new Headers({
+      Authorization: `Bearer ${env.JARVIS_API_TOKEN}`,
+      "Content-Type": "application/json",
+    });
+    // Cloudflare supplies this header at the edge; never accept a browser-provided value.
+    const clientIp = request.headers.get("CF-Connecting-IP");
+    if (clientIp) headers.set("X-Jarvis-Client-IP", clientIp);
+
+    upstream = await fetch(env.JARVIS_BRAIN_URL.replace(/\\/$/, "") + "/v1/chat", {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.JARVIS_API_TOKEN}`,
-        "Content-Type": "application/json",
-      },
+      headers,
       body: JSON.stringify({ message: question, conversationId }),
       signal: AbortSignal.timeout(50_000),
     });
