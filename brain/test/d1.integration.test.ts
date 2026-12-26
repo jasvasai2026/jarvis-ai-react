@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, pbkdf2Sync } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import test, { after, before } from "node:test";
 import { createTestHarness } from "wrangler";
 
@@ -9,7 +9,9 @@ const SESSION_TOKEN = "A".repeat(43);
 const SESSION_HASH = createHash("sha256").update(SESSION_TOKEN).digest("hex");
 const TEST_PASSWORD = "Jarvis-Integration-Owner-Password-2026";
 const TEST_SALT = Buffer.alloc(16, 7);
-const TEST_PASSWORD_HASH = `pbkdf2-sha256$600000$${TEST_SALT.toString("base64")}$${pbkdf2Sync(TEST_PASSWORD, TEST_SALT, 600_000, 32, "sha256").toString("base64")}`;
+const TEST_PEPPER = Buffer.alloc(32, 9);
+const TEST_VERIFIER = createHmac("sha256", TEST_PEPPER).update(Buffer.concat([TEST_SALT, Buffer.from(TEST_PASSWORD)])).digest("base64");
+const TEST_PASSWORD_HASH = `hmac-sha256${TEST_SALT.toString("base64")}${TEST_VERIFIER}`;
 
 const server = createTestHarness({
   workers: [
@@ -22,6 +24,7 @@ const server = createTestHarness({
         JARVIS_API_TOKEN: "integration-test-owner-token",
         OPENAI_API_KEY: "integration-test-provider-key",
         JARVIS_OWNER_PASSWORD_HASH: TEST_PASSWORD_HASH,
+        JARVIS_AUTH_PEPPER: TEST_PEPPER.toString("base64"),
       },
     },
   ],
