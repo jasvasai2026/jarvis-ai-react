@@ -5,8 +5,12 @@ export interface Env {
   JARVIS_API_TOKEN: string;
   JARVIS_OWNER_PASSWORD_HASH?: string;
   JARVIS_AUTH_PEPPER?: string;
-  OPENAI_API_KEY: string;
-  OPENAI_MODEL: string;
+  AI_PROVIDER?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  GEMINI_FALLBACK_MODEL?: string;
+  OPENAI_API_KEY?: string;
+  OPENAI_MODEL?: string;
   OPENAI_BASE_URL?: string;
   ALLOWED_ORIGIN?: string;
 }
@@ -117,12 +121,57 @@ function safeConversationId(value: unknown): string {
   return crypto.randomUUID();
 }
 
+function configuredProvider(env: Env): "gemini" | "openai" | null {
+  const provider = (env.AI_PROVIDER || "openai").toLowerCase();
+  if (provider === "gemini") return env.GEMINI_API_KEY && (env.GEMINI_MODEL || "gemini-3.5-flash-lite") ? "gemini" : null;
+  if (provider === "openai") return env.OPENAI_API_KEY && env.OPENAI_MODEL ? "openai" : null;
+  return null;
+}
+
+async function requestGemini(
+  env: Env,
+  model: string,
+  input: Array<{ role: string; content: string }>,
+  systemContent: string,
+): Promise<{ reply?: string; status?: number }> {
+  if (!/^[A-Za-z0-9._-]{1,80}$/.test(model)) return { status: 400 };
+  let upstream: Response;
+  try {
+    upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY || "" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemContent }] },
+        contents: input.map((item) => ({
+          role: item.role === "assistant" ? "model" : "user",
+          parts: [{ text: item.content }],
+        })),
+        generationConfig: { temperature: 0.7, maxOutputTokens: 2048 },
+      }),
+      signal: AbortSignal.timeout(45_000),
+    });
+  } catch {
+    return { status: 502 };
+  }
+  if (!upstream.ok) return { status: upstream.status };
+  try {
+    const data = await upstream.json() as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const reply = (data.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? "").join("").trim();
+    return reply ? { reply } : { status: 502 };
+  } catch {
+    return { status: 502 };
+  }
+}
+
 async function chat(request: Request, env: Env): Promise<Response> {
   const body = await readJson<{ message?: unknown; conversationId?: unknown }>(request, 16_384);
   if (!body) return json({ error: "Invalid JSON body or request exceeds 16 KB." }, 400);
   const message = typeof body.message === "string" ? body.message.trim() : "";
   if (!message || message.length > 8000) return json({ error: "Message must contain 1–8000 characters." }, 400);
-  if (!env.OPENAI_API_KEY || !env.OPENAI_MODEL) return json({ error: "AI provider is not configured yet." }, 503);
+  const provider = configuredProvider(env);
+  if (!provider) return json({ error: "Selected AI provider is not configured yet." }, 503);
 
   const conversationId = safeConversationId(body.conversationId);
   const history = await env.DB.prepare(
@@ -151,33 +200,46 @@ async function chat(request: Request, env: Env): Promise<Response> {
   }
   const input = boundedInput.reverse();
 
-  const base = (env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
-  let upstream: Response;
-  try {
-    upstream = await fetch(base + "/responses", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: env.OPENAI_MODEL, instructions: systemContent, input }),
-      signal: AbortSignal.timeout(45000),
-    });
-  } catch {
-    return json({ error: "AI provider could not be reached." }, 502);
+  let reply = "";
+  if (provider === "gemini") {
+    const primaryModel = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    let result = await requestGemini(env, primaryModel, input, systemContent);
+    if (!result.reply && result.status === 503 && env.GEMINI_FALLBACK_MODEL) {
+      result = await requestGemini(env, env.GEMINI_FALLBACK_MODEL, input, systemContent);
+    }
+    if (!result.reply) {
+      const status = result.status === 429 ? 429 : result.status === 503 ? 503 : 502;
+      return json({ error: status === 429 ? "Gemini quota is exhausted. Try again later." : status === 503 ? "Gemini is temporarily busy." : "Gemini provider request failed.", providerStatus: result.status }, status);
+    }
+    reply = result.reply;
+  } else {
+    const base = (env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
+    let upstream: Response;
+    try {
+      upstream = await fetch(base + "/responses", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: env.OPENAI_MODEL, instructions: systemContent, input }),
+        signal: AbortSignal.timeout(45_000),
+      });
+    } catch {
+      return json({ error: "AI provider could not be reached." }, 502);
+    }
+    if (!upstream.ok) return json({ error: "AI provider returned an error.", providerStatus: upstream.status }, 502);
+    let result: { output_text?: string; output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }> };
+    try {
+      result = await upstream.json() as typeof result;
+    } catch {
+      return json({ error: "AI provider returned invalid JSON." }, 502);
+    }
+    const outputParts = (result.output ?? [])
+      .filter((item) => item.type === "message")
+      .flatMap((item) => item.content ?? [])
+      .filter((part) => part.type === "output_text")
+      .map((part) => part.text ?? "");
+    reply = (result.output_text || outputParts.join("\\n")).trim();
+    if (!reply) return json({ error: "AI provider returned an empty response." }, 502);
   }
-  if (!upstream.ok) return json({ error: "AI provider returned an error.", providerStatus: upstream.status }, 502);
-
-  let result: { output_text?: string; output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }> };
-  try {
-    result = await upstream.json() as typeof result;
-  } catch {
-    return json({ error: "AI provider returned invalid JSON." }, 502);
-  }
-  const outputParts = (result.output ?? [])
-    .filter((item) => item.type === "message")
-    .flatMap((item) => item.content ?? [])
-    .filter((part) => part.type === "output_text")
-    .map((part) => part.text ?? "");
-  const reply = (result.output_text || outputParts.join("\n")).trim();
-  if (!reply) return json({ error: "AI provider returned an empty response." }, 502);
 
   const timestamp = new Date().toISOString();
   await env.DB.batch([
@@ -217,7 +279,7 @@ export default {
     const cors = corsHeaders(request, env);
     if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }), cors);
     if (request.method === "GET" && url.pathname === "/health") {
-      return withCors(json({ service: "jarvis-brain", status: "ok", aiConfigured: Boolean(env.OPENAI_API_KEY && env.OPENAI_MODEL) }), cors);
+      return withCors(json({ service: "jarvis-brain", status: "ok", aiConfigured: configuredProvider(env) !== null, provider: (env.AI_PROVIDER || "openai").toLowerCase() }), cors);
     }
     try {
       if (!await authorized(request, env)) {

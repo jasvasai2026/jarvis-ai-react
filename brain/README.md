@@ -5,7 +5,8 @@ A standalone AI backend. It does not use n8n and does not modify the React dashb
 ## Included in this first backend slice
 
 - Owner-only API requiring both a server-side Pages-to-Worker bearer token and a live owner session.
-- OpenAI Responses API provider adapter (default model: `gpt-6-luna`).
+- Configurable Gemini `generateContent` provider (default) with a Gemini fallback model on temporary 503 responses.
+- Optional OpenAI Responses API provider adapter (`AI_PROVIDER=openai`).
 - D1-backed conversation history.
 - D1-backed long-term memory (create/list/delete).
 - Saved memories are supplied as context to chat.
@@ -21,10 +22,10 @@ A standalone AI backend. It does not use n8n and does not modify the React dashb
 4. Generate owner credentials locally with `npm run auth:hash`. Use a genuinely random passphrase of at least 20 characters. The command prints `JARVIS_AUTH_PEPPER` and `JARVIS_OWNER_PASSWORD_HASH`.
 5. Set encrypted Worker secrets:
    - `JARVIS_API_TOKEN`: generate a long random server-to-server secret; keep it private.
-   - `OPENAI_API_KEY`: provider key.
+   - `GEMINI_API_KEY`: Google AI Studio API key when `AI_PROVIDER=gemini`; alternatively use `OPENAI_API_KEY` when `AI_PROVIDER=openai`.
    - `JARVIS_AUTH_PEPPER`: generated 256-bit pepper.
    - `JARVIS_OWNER_PASSWORD_HASH`: generated salted HMAC verifier.
-5. Confirm `OPENAI_MODEL` is enabled for your OpenAI API project and review current API pricing.
+5. Confirm the selected model is enabled for the provider project and review its current API pricing.
 6. Deploy with `npm run deploy`.
 
 Never put provider keys or the owner token in browser code, Git, or a `VITE_*` variable.
@@ -42,7 +43,7 @@ Never put provider keys or the owner token in browser code, Git, or a `VITE_*` v
 - `POST /v1/memories` — JSON: `{"category":"preference","content":"..." }`
 - `DELETE /v1/memories/:id` — delete a saved memory.
 
-All owner data routes require `Authorization: Bearer <JARVIS_API_TOKEN>` plus a valid `X-Jarvis-Session`. `POST /v1/auth/login` verifies the owner password and issues a random session; `POST /v1/auth/verify` checks it; `POST /v1/auth/logout` revokes it. Chat requests are sent to the OpenAI Responses API; the model is configured in `wrangler.toml`.
+All owner data routes require `Authorization: Bearer <JARVIS_API_TOKEN>` plus a valid `X-Jarvis-Session`. `POST /v1/auth/login` verifies the owner password and issues a random session; `POST /v1/auth/verify` checks it; `POST /v1/auth/logout` revokes it. Chat requests use the provider selected by `AI_PROVIDER`. Gemini uses `GEMINI_MODEL` and optional `GEMINI_FALLBACK_MODEL`; OpenAI uses `OPENAI_MODEL` and `OPENAI_BASE_URL`. Provider keys remain encrypted Worker secrets.
 
 ## Current limitations
 
@@ -69,10 +70,12 @@ Configure these values in the **Cloudflare Pages project** for the dashboard (Pr
 Configure these **Worker secrets** on the Brain Worker:
 
 - `JARVIS_API_TOKEN`: a long random server-to-server secret.
-- `OPENAI_API_KEY`: the provider API key.
+- `GEMINI_API_KEY`: required when `AI_PROVIDER=gemini`; or `OPENAI_API_KEY` when `AI_PROVIDER=openai`.
 - `JARVIS_AUTH_PEPPER`: generated 256-bit pepper.
 - `JARVIS_OWNER_PASSWORD_HASH`: generated salted HMAC verifier.
 
 Do not put either secret in a `VITE_*` variable, browser storage, source code, or Git. The Pages Function is only a secure proxy; it does not make the Brain live until the Worker is deployed and its secrets are configured.
+
+The default configuration selects Gemini to match the existing MAYA/JARVIS AI provider. The Gemini API key cannot be copied out of the existing Worker by Cloudflare; it must be set as a new encrypted secret on this Brain Worker. Never paste it into chat or Git.
 
 Before enabling the Pages build variable, deploy the Brain Worker and test `GET /health` plus an authenticated `POST /v1/chat`. Then deploy the Pages project and test a real dashboard conversation. Keep the existing React component files unchanged.

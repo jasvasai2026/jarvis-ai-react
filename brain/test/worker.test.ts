@@ -57,6 +57,7 @@ const db = new FakeDB();
 const env = {
   DB: db,
   JARVIS_API_TOKEN: "test-owner-token",
+  AI_PROVIDER: "openai",
   OPENAI_API_KEY: "test-provider-key",
   OPENAI_MODEL: "test-model",
   ALLOWED_ORIGIN: "https://jarvis.example",
@@ -216,4 +217,81 @@ test("chat context is bounded while preserving the newest user message", async (
     db.chats = [];
     db.memories = [];
   }
+});
+
+
+test("Gemini provider sends system instructions and ordered conversation contents", async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedUrl = "";
+  let capturedHeaders: Headers | undefined;
+  let capturedBody: any;
+  globalThis.fetch = async (input, init) => {
+    capturedUrl = String(input);
+    capturedHeaders = new Headers(init?.headers);
+    capturedBody = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: "Ji Sir, Gemini ready." }] } }],
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const geminiEnv = {
+      ...env,
+      AI_PROVIDER: "gemini",
+      GEMINI_API_KEY: "test-gemini-secret",
+      GEMINI_MODEL: "gemini-test-model",
+    };
+    const response = await worker.fetch(request("/v1/chat", "POST", JSON.stringify({
+      message: "Salam",
+      conversationId: "gemini_123",
+    })), geminiEnv);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { reply: "Ji Sir, Gemini ready.", conversationId: "gemini_123" });
+    assert.equal(capturedUrl, "https://generativelanguage.googleapis.com/v1beta/models/gemini-test-model:generateContent");
+    assert.equal(capturedHeaders?.get("x-goog-api-key"), "test-gemini-secret");
+    assert.ok(capturedBody.systemInstruction.parts[0].text.includes("JARVIS"));
+    assert.equal(capturedBody.contents.at(-1).role, "user");
+    assert.equal(capturedBody.contents.at(-1).parts[0].text, "Salam");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Gemini fallback is used only for a temporary 503 response", async () => {
+  const originalFetch = globalThis.fetch;
+  const models: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    models.push(url.match(/models\/([^:]+)/)?.[1] || "");
+    if (models.length === 1) return new Response("busy", { status: 503 });
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Fallback worked." }] } }] }), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    });
+  };
+  try {
+    const geminiEnv = {
+      ...env, AI_PROVIDER: "gemini", GEMINI_API_KEY: "test-gemini-secret",
+      GEMINI_MODEL: "primary-model", GEMINI_FALLBACK_MODEL: "fallback-model",
+    };
+    const response = await worker.fetch(request("/v1/chat", "POST", JSON.stringify({
+      message: "Test fallback", conversationId: "fallback_123",
+    })), geminiEnv);
+    assert.equal(response.status, 200);
+    assert.deepEqual(models, ["primary-model", "fallback-model"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("health reports Gemini configured only when its secret is present", async () => {
+  const geminiEnv = { ...env, AI_PROVIDER: "gemini", GEMINI_MODEL: "gemini-test-model" };
+  const missing = await worker.fetch(request("/health", "GET", undefined, false), geminiEnv);
+  assert.deepEqual(await missing.json(), {
+    service: "jarvis-brain", status: "ok", aiConfigured: false, provider: "gemini",
+  });
+  const configured = await worker.fetch(request("/health", "GET", undefined, false), {
+    ...geminiEnv, GEMINI_API_KEY: "test-gemini-secret",
+  });
+  assert.deepEqual(await configured.json(), {
+    service: "jarvis-brain", status: "ok", aiConfigured: true, provider: "gemini",
+  });
 });
