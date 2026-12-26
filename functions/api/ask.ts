@@ -19,6 +19,35 @@ const jsonError = (message: string, status: number) =>
     },
   });
 
+/** Read a request body with a hard byte limit, including chunked requests. */
+async function readQuestion(request: Request): Promise<string | null> {
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 16_384) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes).trim();
+}
+
 /**
  * Same-origin adapter for the existing dashboard's /api/ask request.
  * The browser never receives the Brain owner's bearer token.
@@ -41,24 +70,24 @@ export const onRequestPost = async ({ request, env }: PagesContext): Promise<Res
   const declaredLength = Number(request.headers.get("Content-Length") ?? 0);
   if (declaredLength > 16_384) return jsonError("Question is too large.", 413);
 
-  let question: string;
+  let question: string | null;
   try {
-    question = (await request.text()).trim();
+    question = await readQuestion(request);
   } catch {
-    return jsonError("Could not read question.", 400);
+    return jsonError("Question must be valid UTF-8 text.", 400);
   }
-
-  if (!question || new TextEncoder().encode(question).byteLength > 16_384 || question.length > 8_000) {
+  if (question === null) return jsonError("Question is too large or empty.", 413);
+  if (!question || question.length > 8_000) {
     return jsonError("Question must contain 1–8000 characters.", 400);
   }
 
   const cookies = request.headers.get("Cookie") ?? "";
-  const cookieValue = cookies.match(/(?:^|;\\s*)jarvis_conversation=([a-zA-Z0-9_-]{8,80})(?:;|$)/)?.[1];
+  const cookieValue = cookies.match(/(?:^|;\s*)jarvis_conversation=([a-zA-Z0-9_-]{8,80})(?:;|$)/)?.[1];
   const conversationId = cookieValue ?? crypto.randomUUID();
 
   let upstream: Response;
   try {
-    upstream = await fetch(env.JARVIS_BRAIN_URL.replace(/\\/$/, "") + "/v1/chat", {
+    upstream = await fetch(env.JARVIS_BRAIN_URL.replace(/\/$/, "") + "/v1/chat", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${env.JARVIS_API_TOKEN}`,
