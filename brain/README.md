@@ -10,6 +10,7 @@ A standalone AI backend. It does not use n8n and does not modify the React dashb
 - D1-backed long-term memory (create/list/delete).
 - Saved memories are supplied as context to chat.
 - Basic per-IP request throttling and input size limits.
+- Daily scheduled cleanup of stale rate-limit rows.
 - Strict configured-origin CORS.
 
 ## Required Cloudflare setup
@@ -24,6 +25,11 @@ A standalone AI backend. It does not use n8n and does not modify the React dashb
 6. Deploy with `npm run deploy`.
 
 Never put provider keys or the owner token in browser code, Git, or a `VITE_*` variable.
+
+## Testing
+
+- `npm test` runs the mocked route tests and local D1 integration tests.
+- The integration tests use Wrangler's local Worker/D1 test harness; they do not connect to the production database.
 
 ## API
 
