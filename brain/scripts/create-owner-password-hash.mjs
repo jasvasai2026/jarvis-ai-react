@@ -1,4 +1,4 @@
-import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import process from "node:process";
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -6,7 +6,7 @@ if (!process.stdin.isTTY || !process.stdout.isTTY) {
   process.exit(1);
 }
 
-process.stdout.write("Create a strong owner password (minimum 14 characters): ");
+process.stdout.write("Create a random high-entropy owner passphrase (minimum 20 characters): ");
 process.stdin.setRawMode(true);
 process.stdin.resume();
 process.stdin.setEncoding("utf8");
@@ -21,14 +21,19 @@ process.stdin.on("data", (chunk) => {
     if (char === "\u0003") { finish(); process.exit(130); }
     if (char === "\r" || char === "\n") {
       finish();
-      if (password.length < 14 || password.length > 1024) {
-        console.error("Password length must be between 14 and 1024 characters.");
+      if (password.length < 20 || password.length > 1024) {
+        password = "";
+        console.error("Passphrase length must be between 20 and 1024 characters.");
         process.exit(1);
       }
+      const pepper = randomBytes(32);
       const salt = randomBytes(16);
-      const derived = pbkdf2Sync(password, salt, 600_000, 32, "sha256");
+      const message = Buffer.concat([salt, Buffer.from(password, "utf8")]);
+      const verifier = createHmac("sha256", pepper).update(message).digest();
       password = "";
-      console.log("JARVIS_OWNER_PASSWORD_HASH=pbkdf2-sha256$600000$" + salt.toString("base64") + "$" + derived.toString("base64"));
+      console.log("Set these as encrypted Cloudflare Worker secrets (never commit them):");
+      console.log("JARVIS_AUTH_PEPPER=" + pepper.toString("base64"));
+      console.log("JARVIS_OWNER_PASSWORD_HASH=hmac-sha256$" + salt.toString("base64") + "$" + verifier.toString("base64"));
       process.exit(0);
     }
     if (char === "\u007f" || char === "\b") password = password.slice(0, -1);
