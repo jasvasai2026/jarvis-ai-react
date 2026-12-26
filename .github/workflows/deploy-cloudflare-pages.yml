@@ -21,8 +21,10 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Build dashboard
+      - name: Build dashboard with JARVIS Brain enabled
         run: npm run build
+        env:
+          VITE_LLM: on
       - name: Deploy to Cloudflare Pages
         run: npx --yes wrangler@4 pages deploy dist --project-name=jarvis-react-public-preview --branch=main
         env:
