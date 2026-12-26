@@ -1,0 +1,14 @@
+name = "jarvis-brain-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-26"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "jarvis-brain-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[vars]
+OPENAI_MODEL = "gpt-4.1-mini"
+OPENAI_BASE_URL = "https://api.openai.com/v1"
+ALLOWED_ORIGIN = "https://jarvis-react-public-preview.pages.dev"
