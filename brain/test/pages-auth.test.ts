@@ -92,6 +92,8 @@ test("middleware validates the HttpOnly session against the Brain before serving
     assert.equal(await response.text(), "private dashboard");
     assert.equal(response.headers.get("Cache-Control"), "private, no-store");
     assert.match(response.headers.get("Vary") ?? "", /Cookie/);
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+    assert.match(response.headers.get("Vary") ?? "", /Cookie/);
   } finally {
     globalThis.fetch = originalFetch;
   }
