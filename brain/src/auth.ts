@@ -1,6 +1,7 @@
 export interface AuthEnv {
   DB: D1Database;
   JARVIS_OWNER_PASSWORD_HASH?: string;
+  JARVIS_AUTH_PEPPER?: string;
 }
 
 const SESSION_LIFETIME_MS = 12 * 60 * 60 * 1000;
@@ -21,22 +22,30 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   return mismatch === 0;
 }
 
-export async function verifyOwnerPassword(password: string, encoded: string | undefined): Promise<boolean> {
-  if (!encoded || password.length < 14 || password.length > 1024) return false;
+/**
+ * Fast keyed verifier for the Cloudflare Workers Free 10 ms CPU budget.
+ * The pepper must be a separate encrypted Worker secret, never stored in D1
+ * or committed. Use a high-entropy passphrase (at least 20 characters).
+ */
+export async function verifyOwnerPassword(
+  password: string,
+  encoded: string | undefined,
+  pepperBase64: string | undefined,
+): Promise<boolean> {
+  if (!encoded || !pepperBase64 || password.length < 20 || password.length > 1024) return false;
   const parts = encoded.split("$");
-  if (parts.length !== 4 || parts[0] !== "pbkdf2-sha256") return false;
-  const iterations = Number(parts[1]);
-  if (!Number.isInteger(iterations) || iterations < 100_000 || iterations > 1_000_000) return false;
+  if (parts.length !== 3 || parts[0] !== "hmac-sha256") return false;
   try {
-    const salt = fromBase64(parts[2]);
-    const expected = fromBase64(parts[3]);
-    if (salt.length < 16 || expected.length !== 32) return false;
-    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-    const actual = new Uint8Array(await crypto.subtle.deriveBits(
-      { name: "PBKDF2", hash: "SHA-256", salt, iterations },
-      key,
-      256,
-    ));
+    const salt = fromBase64(parts[1]);
+    const expected = fromBase64(parts[2]);
+    const pepper = fromBase64(pepperBase64);
+    if (salt.length !== 16 || expected.length !== 32 || pepper.length !== 32) return false;
+    const key = await crypto.subtle.importKey("raw", pepper, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const passwordBytes = new TextEncoder().encode(password);
+    const message = new Uint8Array(salt.length + passwordBytes.length);
+    message.set(salt);
+    message.set(passwordBytes, salt.length);
+    const actual = new Uint8Array(await crypto.subtle.sign("HMAC", key, message));
     return equalBytes(actual, expected);
   } catch {
     return false;
