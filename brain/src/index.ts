@@ -225,4 +225,10 @@ export default {
       return withCors(json({ error: "Internal server error." }, 500), cors);
     }
   },
+
+  // Keep the rate-limit table bounded; one row is retained per observed IP.
+  async scheduled(_controller: unknown, env: Env): Promise<void> {
+    const cutoff = Date.now() - 48 * 60 * 60 * 1000;
+    await env.DB.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(cutoff).run();
+  },
 };
