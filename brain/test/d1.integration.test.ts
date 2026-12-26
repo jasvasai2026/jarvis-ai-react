@@ -137,6 +137,25 @@ test("D1-backed per-IP rate limiting blocks the 31st request in a window", async
   assert.equal(counter?.request_count, 31);
 });
 
+test("D1-backed rate limiting blocks repeated invalid owner-token attempts", async () => {
+  const ip = "203.0.113.32";
+  for (let index = 0; index < 30; index += 1) {
+    const response = await request("/v1/memories", { ip, token: null });
+    assert.equal(response.status, 401, `invalid-token request ${index + 1} should be unauthorized`);
+  }
+
+  const blocked = await request("/v1/memories", { ip, token: null });
+  assert.equal(blocked.status, 429);
+
+  const env = await worker.getEnv();
+  const counter = await env.DB.prepare(
+    "SELECT request_count FROM rate_limits WHERE ip = ?",
+  )
+    .bind(ip)
+    .first<{ request_count: number }>();
+  assert.equal(counter?.request_count, 31);
+});
+
 test("scheduled cleanup removes stale rate-limit rows and keeps recent rows", async () => {
   const env = await worker.getEnv();
   const now = Date.now();
