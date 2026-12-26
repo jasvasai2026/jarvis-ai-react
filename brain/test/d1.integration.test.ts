@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, pbkdf2Sync } from "node:crypto";
 import test, { after, before } from "node:test";
 import { createTestHarness } from "wrangler";
 
@@ -15,7 +15,7 @@ const server = createTestHarness({
       secrets: {
         JARVIS_API_TOKEN: "integration-test-owner-token",
         OPENAI_API_KEY: "integration-test-provider-key",
-        JARVIS_OWNER_PASSWORD_HASH: "pbkdf2-sha256$600000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        JARVIS_OWNER_PASSWORD_HASH: TEST_PASSWORD_HASH,
       },
     },
   ],
@@ -24,6 +24,9 @@ const server = createTestHarness({
 const worker = server.getWorker();
 const SESSION_TOKEN = "A".repeat(43);
 const SESSION_HASH = createHash("sha256").update(SESSION_TOKEN).digest("hex");
+const TEST_PASSWORD = "Jarvis-Integration-Owner-Password-2026";
+const TEST_SALT = Buffer.alloc(16, 7);
+const TEST_PASSWORD_HASH = `pbkdf2-sha256$600000${TEST_SALT.toString("base64")}${pbkdf2Sync(TEST_PASSWORD, TEST_SALT, 600_000, 32, "sha256").toString("base64")}`;
 
 function request(
   path: string,
@@ -33,6 +36,7 @@ function request(
     token?: string | null;
     ip?: string;
     trustedClientIp?: string;
+    sessionToken?: string;
     origin?: string;
   } = {},
 ) {
@@ -43,7 +47,7 @@ function request(
   if (options.token !== null) {
     headers.set("Authorization", `Bearer ${options.token ?? "integration-test-owner-token"}`);
   }
-  if (options.token !== null) headers.set("X-Jarvis-Session", SESSION_TOKEN);
+  if (options.token !== null) headers.set("X-Jarvis-Session", options.sessionToken ?? SESSION_TOKEN);
   if (options.trustedClientIp) headers.set("X-Jarvis-Client-IP", options.trustedClientIp);
   if (options.body !== undefined) headers.set("Content-Type", "application/json");
 
@@ -93,6 +97,27 @@ test("Worker health and owner authentication run against the real D1 binding", a
 
   const unauthorized = await request("/v1/memories", { token: null });
   assert.equal(unauthorized.status, 401);
+});
+
+test("owner password login issues a revocable D1-backed session", async () => {
+  const login = await request("/v1/auth/login", {
+    method: "POST",
+    body: { password: TEST_PASSWORD },
+    sessionToken: "",
+  });
+  assert.equal(login.status, 200);
+  const issued = await login.json() as { token: string; expiresAt: number };
+  assert.match(issued.token, /^[A-Za-z0-9_-]{43}$/);
+  assert.ok(issued.expiresAt > Date.now());
+
+  const verified = await request("/v1/auth/verify", { method: "POST", sessionToken: issued.token });
+  assert.equal(verified.status, 200);
+  assert.deepEqual(await verified.json(), { authenticated: true });
+
+  const loggedOut = await request("/v1/auth/logout", { method: "POST", sessionToken: issued.token });
+  assert.equal(loggedOut.status, 200);
+  const rejected = await request("/v1/auth/verify", { method: "POST", sessionToken: issued.token });
+  assert.equal(rejected.status, 401);
 });
 
 test("memory create, list and delete persist through local D1", async () => {
