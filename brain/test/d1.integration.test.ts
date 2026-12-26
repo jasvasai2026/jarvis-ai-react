@@ -9,7 +9,7 @@ const SESSION_TOKEN = "A".repeat(43);
 const SESSION_HASH = createHash("sha256").update(SESSION_TOKEN).digest("hex");
 const TEST_PASSWORD = "Jarvis-Integration-Owner-Password-2026";
 const TEST_SALT = Buffer.alloc(16, 7);
-const TEST_PASSWORD_HASH = `pbkdf2-sha256$600000${TEST_SALT.toString("base64")}${pbkdf2Sync(TEST_PASSWORD, TEST_SALT, 600_000, 32, "sha256").toString("base64")}`;
+const TEST_PASSWORD_HASH = `pbkdf2-sha256$600000$${TEST_SALT.toString("base64")}$${pbkdf2Sync(TEST_PASSWORD, TEST_SALT, 600_000, 32, "sha256").toString("base64")}`;
 
 const server = createTestHarness({
   workers: [
@@ -28,11 +28,6 @@ const server = createTestHarness({
 });
 
 const worker = server.getWorker();
-const SESSION_TOKEN = "A".repeat(43);
-const SESSION_HASH = createHash("sha256").update(SESSION_TOKEN).digest("hex");
-const TEST_PASSWORD = "Jarvis-Integration-Owner-Password-2026";
-const TEST_SALT = Buffer.alloc(16, 7);
-const TEST_PASSWORD_HASH = `pbkdf2-sha256$600000${TEST_SALT.toString("base64")}${pbkdf2Sync(TEST_PASSWORD, TEST_SALT, 600_000, 32, "sha256").toString("base64")}`;
 
 function request(
   path: string,
