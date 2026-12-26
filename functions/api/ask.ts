@@ -82,7 +82,7 @@ export const onRequestPost = async ({ request, env }: PagesContext): Promise<Res
   }
 
   const cookies = request.headers.get("Cookie") ?? "";
-  const cookieValue = cookies.match(/(?:^|;\\s*)jarvis_conversation=([a-zA-Z0-9_-]{8,80})(?:;|$)/)?.[1];
+  const cookieValue = cookies.match(/(?:^|;\s*)jarvis_conversation=([a-zA-Z0-9_-]{8,80})(?:;|$)/)?.[1];
   const conversationId = cookieValue ?? crypto.randomUUID();
 
   let upstream: Response;
@@ -95,7 +95,7 @@ export const onRequestPost = async ({ request, env }: PagesContext): Promise<Res
     const clientIp = request.headers.get("CF-Connecting-IP");
     if (clientIp) headers.set("X-Jarvis-Client-IP", clientIp);
 
-    upstream = await fetch(env.JARVIS_BRAIN_URL.replace(/\\/$/, "") + "/v1/chat", {
+    upstream = await fetch(env.JARVIS_BRAIN_URL.replace(/\/$/, "") + "/v1/chat", {
       method: "POST",
       headers,
       body: JSON.stringify({ message: question, conversationId }),
