@@ -136,3 +136,34 @@ test("D1-backed per-IP rate limiting blocks the 31st request in a window", async
     .first<{ request_count: number }>();
   assert.equal(counter?.request_count, 31);
 });
+
+test("scheduled cleanup removes stale rate-limit rows and keeps recent rows", async () => {
+  const env = await worker.getEnv();
+  const now = Date.now();
+  const staleIp = "203.0.113.40";
+  const recentIp = "203.0.113.41";
+
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO rate_limits (ip, window_start, request_count) VALUES (?, ?, ?)",
+    ).bind(staleIp, now - 72 * 60 * 60 * 1000, 8),
+    env.DB.prepare(
+      "INSERT INTO rate_limits (ip, window_start, request_count) VALUES (?, ?, ?)",
+    ).bind(recentIp, now, 2),
+  ]);
+
+  await worker.scheduled({
+    cron: "17 3 * * *",
+    scheduledTime: new Date(now),
+  });
+
+  const stale = await env.DB.prepare("SELECT ip FROM rate_limits WHERE ip = ?")
+    .bind(staleIp)
+    .first();
+  const recent = await env.DB.prepare("SELECT ip FROM rate_limits WHERE ip = ?")
+    .bind(recentIp)
+    .first<{ ip: string }>();
+
+  assert.equal(stale, null);
+  assert.equal(recent?.ip, recentIp);
+});
