@@ -4,6 +4,7 @@ export interface Env {
   DB: D1Database;
   JARVIS_API_TOKEN: string;
   JARVIS_OWNER_PASSWORD_HASH?: string;
+  JARVIS_AUTH_PEPPER?: string;
   OPENAI_API_KEY: string;
   OPENAI_MODEL: string;
   OPENAI_BASE_URL?: string;
@@ -234,10 +235,10 @@ export default {
         }
         const body = await readJson<{ password?: unknown }>(request, 4096);
         const password = typeof body?.password === "string" ? body.password : "";
-        if (!env.JARVIS_OWNER_PASSWORD_HASH) {
+        if (!env.JARVIS_OWNER_PASSWORD_HASH || !env.JARVIS_AUTH_PEPPER) {
           return withCors(json({ error: "Owner login is not configured." }, 503), cors);
         }
-        if (!await verifyOwnerPassword(password, env.JARVIS_OWNER_PASSWORD_HASH)) {
+        if (!await verifyOwnerPassword(password, env.JARVIS_OWNER_PASSWORD_HASH, env.JARVIS_AUTH_PEPPER)) {
           return withCors(json({ error: "Invalid owner credentials." }, 401), cors);
         }
         const session = await createOwnerSession(env);
