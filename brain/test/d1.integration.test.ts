@@ -5,6 +5,12 @@ import { createTestHarness } from "wrangler";
 
 // Wrangler's test harness uses a local D1 database. It never connects to the
 // production database configured by the same wrangler.toml.
+const SESSION_TOKEN = "A".repeat(43);
+const SESSION_HASH = createHash("sha256").update(SESSION_TOKEN).digest("hex");
+const TEST_PASSWORD = "Jarvis-Integration-Owner-Password-2026";
+const TEST_SALT = Buffer.alloc(16, 7);
+const TEST_PASSWORD_HASH = `pbkdf2-sha256$600000${TEST_SALT.toString("base64")}${pbkdf2Sync(TEST_PASSWORD, TEST_SALT, 600_000, 32, "sha256").toString("base64")}`;
+
 const server = createTestHarness({
   workers: [
     {
@@ -74,7 +80,7 @@ after(async () => {
 test("real local D1 applies all JARVIS Brain schema migrations", async () => {
   const env = await worker.getEnv();
   const result = await env.DB.prepare(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?)",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?, ?)",
   )
     .bind("chat_messages", "memories", "rate_limits", "auth_sessions")
     .all<{ name: string }>();
