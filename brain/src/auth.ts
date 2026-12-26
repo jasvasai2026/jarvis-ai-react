@@ -40,12 +40,15 @@ export async function verifyOwnerPassword(
     const expected = fromBase64(parts[2]);
     const pepper = fromBase64(pepperBase64);
     if (salt.length !== 16 || expected.length !== 32 || pepper.length !== 32) return false;
-    const key = await crypto.subtle.importKey("raw", pepper, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const pepperBuffer = new ArrayBuffer(pepper.length);
+    new Uint8Array(pepperBuffer).set(pepper);
+    const key = await crypto.subtle.importKey("raw", pepperBuffer, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     const passwordBytes = new TextEncoder().encode(password);
-    const message = new Uint8Array(salt.length + passwordBytes.length);
+    const messageBuffer = new ArrayBuffer(salt.length + passwordBytes.length);
+    const message = new Uint8Array(messageBuffer);
     message.set(salt);
     message.set(passwordBytes, salt.length);
-    const actual = new Uint8Array(await crypto.subtle.sign("HMAC", key, message));
+    const actual = new Uint8Array(await crypto.subtle.sign("HMAC", key, messageBuffer));
     return equalBytes(actual, expected);
   } catch {
     return false;
