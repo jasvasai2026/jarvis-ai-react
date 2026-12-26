@@ -5,7 +5,7 @@ compatibility_date = "2026-12-26"
 [[d1_databases]]
 binding = "DB"
 database_name = "jarvis-brain-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "65961fff-40d5-421c-9730-180905219295"
 migrations_dir = "migrations"
 
 [vars]
