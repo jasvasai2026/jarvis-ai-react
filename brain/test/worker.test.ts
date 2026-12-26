@@ -8,6 +8,7 @@ class FakeStatement {
   bind(...values: unknown[]) { this.values = values; return this; }
   async first<T>() {
     if (this.sql.includes("SELECT request_count")) return { request_count: 1 } as T;
+    if (this.sql.includes("SELECT last_seen_at")) return { last_seen_at: Date.now(), expires_at: Date.now() + 60_000, revoked_at: null } as T;
     return null;
   }
   async all<T>() {
@@ -67,6 +68,7 @@ function request(path: string, method = "GET", body?: string, auth = true) {
     headers: {
       ...(auth ? { Authorization: "Bearer test-owner-token" } : {}),
       "CF-Connecting-IP": "203.0.113.10",
+      "X-Jarvis-Session": "A".repeat(43),
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       Origin: "https://jarvis.example",
     },
