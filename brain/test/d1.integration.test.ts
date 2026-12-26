@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test, { after, before } from "node:test";
 import { createTestHarness } from "wrangler";
 
@@ -14,12 +15,15 @@ const server = createTestHarness({
       secrets: {
         JARVIS_API_TOKEN: "integration-test-owner-token",
         OPENAI_API_KEY: "integration-test-provider-key",
+        JARVIS_OWNER_PASSWORD_HASH: "pbkdf2-sha256$600000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
       },
     },
   ],
 });
 
 const worker = server.getWorker();
+const SESSION_TOKEN = "A".repeat(43);
+const SESSION_HASH = createHash("sha256").update(SESSION_TOKEN).digest("hex");
 
 function request(
   path: string,
@@ -39,6 +43,7 @@ function request(
   if (options.token !== null) {
     headers.set("Authorization", `Bearer ${options.token ?? "integration-test-owner-token"}`);
   }
+  if (options.token !== null) headers.set("X-Jarvis-Session", SESSION_TOKEN);
   if (options.trustedClientIp) headers.set("X-Jarvis-Client-IP", options.trustedClientIp);
   if (options.body !== undefined) headers.set("Content-Type", "application/json");
 
@@ -52,6 +57,10 @@ function request(
 before(async () => {
   await server.listen();
   await worker.applyD1Migrations("DB");
+  const env = await worker.getEnv();
+  const now = Date.now();
+  await env.DB.prepare("INSERT INTO auth_sessions (token_hash, created_at, last_seen_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, NULL)")
+    .bind(SESSION_HASH, now, now, now + 60 * 60 * 1000).run();
 });
 
 after(async () => {
@@ -63,12 +72,12 @@ test("real local D1 applies all JARVIS Brain schema migrations", async () => {
   const result = await env.DB.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?)",
   )
-    .bind("chat_messages", "memories", "rate_limits")
+    .bind("chat_messages", "memories", "rate_limits", "auth_sessions")
     .all<{ name: string }>();
 
   assert.deepEqual(
     new Set((result.results ?? []).map((row) => row.name)),
-    new Set(["chat_messages", "memories", "rate_limits"]),
+    new Set(["chat_messages", "memories", "rate_limits", "auth_sessions"]),
   );
 });
 
