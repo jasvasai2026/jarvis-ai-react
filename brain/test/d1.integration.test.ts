@@ -19,6 +19,7 @@ const server = createTestHarness({
       configPath: "./wrangler.toml",
       vars: {
         ALLOWED_ORIGIN: "https://jarvis.example",
+        AI_PROVIDER: "openai",
       },
       secrets: {
         JARVIS_API_TOKEN: "integration-test-owner-token",
