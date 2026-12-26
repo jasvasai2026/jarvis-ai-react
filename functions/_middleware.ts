@@ -3,12 +3,12 @@ interface Context { request: Request; env: Env; next: () => Promise<Response>; }
 
 export const onRequest = async ({ request, env, next }: Context): Promise<Response> => {
   const url = new URL(request.url);
-  if (url.pathname === "/login" || url.pathname === "/api/auth/login") return next();
+  if (url.pathname === "/login" || url.pathname === "/api/auth/login" || url.pathname === "/api/auth/logout") return next();
   const wantsHtml = (request.headers.get("Accept") ?? "").includes("text/html");
   const isApi = url.pathname.startsWith("/api/");
   if (!wantsHtml && !isApi) return next();
 
-  const token = request.headers.get("Cookie")?.match(/(?:^|;\\s*)__Host-jarvis_session=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
+  const token = request.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-jarvis_session=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
   let valid = false;
   if (token && env.JARVIS_BRAIN_URL && env.JARVIS_API_TOKEN) {
     try {
