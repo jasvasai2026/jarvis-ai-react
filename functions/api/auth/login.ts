@@ -30,7 +30,7 @@ export const onRequestPost = async ({ request, env }: Context): Promise<Response
       "Content-Type": "application/json",
     });
     const ip = request.headers.get("CF-Connecting-IP");
-    if (ip) headers.set("CF-Connecting-IP", ip);
+    if (ip) headers.set("X-Jarvis-Client-IP", ip);
     const upstream = await fetch(env.JARVIS_BRAIN_URL.replace(/\/$/, "") + "/v1/auth/login", {
       method: "POST",
       headers,
