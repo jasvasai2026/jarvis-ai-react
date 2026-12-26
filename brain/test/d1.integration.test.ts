@@ -184,7 +184,7 @@ test("authenticated forwarded visitor IPs receive separate rate-limit buckets", 
   assert.equal(firstCounter?.request_count, 31);
   assert.equal(secondCounter?.request_count, 30);
 });
-\ntest("scheduled cleanup removes stale rate-limit rows and keeps recent rows", async () => {
+test("scheduled cleanup removes stale rate-limit rows and keeps recent rows", async () => {
   const env = await worker.getEnv();
   const now = Date.now();
   const staleIp = "203.0.113.40";
