@@ -45,6 +45,10 @@ All `/v1/*` routes require `Authorization: Bearer <JARVIS_API_TOKEN>`. Chat requ
 
 This is the first independent brain service, not a finished autonomous agent. It has no tools, Gmail/WhatsApp access, voice provider, device control, or semantic/vector memory search yet. Do not expose it publicly until secrets, D1, deployment, and end-to-end authentication tests are complete.
 
+## Required owner-only access gate before public deployment
+
+The dashboard's Pages `/api/ask` adapter is not a login system. Same-origin checks and hidden server secrets do not make a public page owner-only. Before enabling AI chat or deploying this adapter, protect the Pages hostname with a Cloudflare Access self-hosted application and an allow policy limited to the owner's identity. Access is not currently enabled on the Cloudflare account, so this prerequisite is still outstanding. The Pages Function must also validate the `Cf-Access-Jwt-Assertion` against the Access team's JWKS, issuer, and application audience; do not treat the presence of the header alone as proof. Configure this before production use. Public chat must not be exposed while saved owner memories are injected into prompts.
+
 ## Connect the existing Cloudflare Pages dashboard
 
 The repository includes `functions/api/ask.ts`, a same-origin Cloudflare Pages Function that adapts the dashboard's existing `POST /api/ask` call to `POST /v1/chat` on JARVIS Brain. It keeps the owner bearer token on the server and uses an HttpOnly conversation cookie so follow-up questions retain their conversation.
