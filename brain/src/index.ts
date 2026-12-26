@@ -208,8 +208,9 @@ export default {
       return withCors(json({ service: "jarvis-brain", status: "ok", aiConfigured: Boolean(env.OPENAI_API_KEY && env.OPENAI_MODEL) }), cors);
     }
     try {
-      if (!await authorized(request, env)) return withCors(json({ error: "Unauthorized." }, 401), cors);
+      // Throttle before authentication so invalid bearer-token attempts are throttled too.
       if (!await rateLimit(request, env)) return withCors(json({ error: "Rate limit exceeded. Try again in a minute." }, 429), cors);
+      if (!await authorized(request, env)) return withCors(json({ error: "Unauthorized." }, 401), cors);
       let response: Response;
       if (request.method === "POST" && url.pathname === "/v1/chat") {
         response = await chat(request, env);
