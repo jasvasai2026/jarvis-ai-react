@@ -5,7 +5,7 @@ A standalone AI backend. It does not use n8n and does not modify the React dashb
 ## Included in this first backend slice
 
 - Authenticated owner-only API using a server-side bearer token.
-- OpenAI-compatible chat-completions provider adapter.
+- OpenAI Responses API provider adapter (default model: `gpt-6-luna`).
 - D1-backed conversation history.
 - D1-backed long-term memory (create/list/delete).
 - Saved memories are supplied as context to chat.
@@ -20,7 +20,7 @@ A standalone AI backend. It does not use n8n and does not modify the React dashb
 4. Set secrets:
    - `JARVIS_API_TOKEN`: generate a long random secret; keep it private.
    - `OPENAI_API_KEY`: provider key.
-5. Confirm `OPENAI_MODEL` is available for the selected provider.
+5. Confirm `OPENAI_MODEL` is enabled for your OpenAI API project and review current API pricing.
 6. Deploy with `npm run deploy`.
 
 Never put provider keys or the owner token in browser code, Git, or a `VITE_*` variable.
@@ -33,7 +33,7 @@ Never put provider keys or the owner token in browser code, Git, or a `VITE_*` v
 - `POST /v1/memories` — JSON: `{"category":"preference","content":"..." }`
 - `DELETE /v1/memories/:id` — delete a saved memory.
 
-All `/v1/*` routes require `Authorization: Bearer <JARVIS_API_TOKEN>`.
+All `/v1/*` routes require `Authorization: Bearer <JARVIS_API_TOKEN>`. Chat requests are sent to the OpenAI Responses API; the model is configured in `wrangler.toml`.
 
 ## Current limitations
 
