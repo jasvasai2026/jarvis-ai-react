@@ -6,6 +6,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
+    "test:unit": "tsx --test test/worker.test.ts",
+    "test:integration": "tsx --test test/d1.integration.test.ts",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "db:local": "wrangler d1 migrations apply jarvis-brain-db --local",
