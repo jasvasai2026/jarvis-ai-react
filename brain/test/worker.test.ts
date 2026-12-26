@@ -180,3 +180,38 @@ test("unapproved browser origins do not receive CORS permission", async () => {
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), null);
 });
+
+
+test("chat context is bounded while preserving the newest user message", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured: { instructions: string; input: Array<{ role: string; content: string }> } | undefined;
+  db.chats = Array.from({ length: 20 }, (_, index) => ({
+    conversation_id: "bounded_123",
+    role: index % 2 === 0 ? "user" : "assistant",
+    content: String(index).repeat(3000),
+    created_at: new Date(Date.now() + index).toISOString(),
+  }));
+  db.memories = Array.from({ length: 12 }, (_, index) => ({
+    id: String(index), category: "test", content: "m".repeat(3000), created_at: new Date().toISOString(),
+  }));
+  globalThis.fetch = async (_input, init) => {
+    captured = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ output_text: "Context bounded." }), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    });
+  };
+  try {
+    const response = await worker.fetch(request("/v1/chat", "POST", JSON.stringify({
+      message: "Newest owner message", conversationId: "bounded_123",
+    })), env);
+    assert.equal(response.status, 200);
+    assert.ok(captured);
+    assert.ok(captured.input.reduce((sum, item) => sum + item.content.length, 0) <= 24_000);
+    assert.equal(captured.input.at(-1)?.content, "Newest owner message");
+    assert.ok(captured.instructions.length < 5_000);
+  } finally {
+    globalThis.fetch = originalFetch;
+    db.chats = [];
+    db.memories = [];
+  }
+});
