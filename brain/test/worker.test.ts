@@ -1,0 +1,131 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../src/index.ts";
+
+class FakeStatement {
+  private values: unknown[] = [];
+  constructor(private db: FakeDB, private sql: string) {}
+  bind(...values: unknown[]) { this.values = values; return this; }
+  async first<T>() {
+    if (this.sql.includes("SELECT request_count")) return { request_count: 1 } as T;
+    return null;
+  }
+  async all<T>() {
+    if (this.sql.includes("FROM chat_messages")) {
+      const rows = this.db.chats.filter((row) => row.conversation_id === this.values[0]);
+      return { results: rows.slice(-20).reverse() as T[] };
+    }
+    if (this.sql.includes("FROM memories")) return { results: [...this.db.memories].reverse() as T[] };
+    return { results: [] as T[] };
+  }
+  async run() {
+    if (this.sql.includes("INSERT INTO rate_limits")) return {};
+    if (this.sql.includes("INSERT INTO memories")) {
+      const [id, category, content, created_at] = this.values;
+      this.db.memories.push({ id, category, content, created_at });
+    }
+    if (this.sql.includes("DELETE FROM memories")) {
+      this.db.memories = this.db.memories.filter((row) => row.id !== this.values[0]);
+    }
+    return {};
+  }
+}
+
+class FakeDB {
+  memories: Array<Record<string, unknown>> = [];
+  chats: Array<{ conversation_id: string; role: string; content: string; created_at: string }> = [];
+  prepare(sql: string) { return new FakeStatement(this, sql); }
+  async batch(statements: FakeStatement[]) {
+    for (const statement of statements) {
+      const sql = (statement as any).sql as string;
+      const values = (statement as any).values as unknown[];
+      if (sql.includes("INSERT INTO chat_messages")) {
+        this.chats.push({
+          conversation_id: String(values[0]),
+          role: sql.includes("'assistant'") ? "assistant" : "user",
+          content: String(values[1]),
+          created_at: String(values[2]),
+        });
+      }
+    }
+    return [];
+  }
+}
+
+const db = new FakeDB();
+const env = {
+  DB: db,
+  JARVIS_API_TOKEN: "test-owner-token",
+  OPENAI_API_KEY: "test-provider-key",
+  OPENAI_MODEL: "test-model",
+  ALLOWED_ORIGIN: "https://jarvis.example",
+} as any;
+
+function request(path: string, method = "GET", body?: string, auth = true) {
+  return new Request("https://brain.example" + path, {
+    method,
+    headers: {
+      ...(auth ? { Authorization: "Bearer test-owner-token" } : {}),
+      "CF-Connecting-IP": "203.0.113.10",
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      Origin: "https://jarvis.example",
+    },
+    body,
+  });
+}
+
+test("health is public and reports provider configuration", async () => {
+  const response = await worker.fetch(request("/health", "GET", undefined, false), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { service: "jarvis-brain", status: "ok", aiConfigured: true });
+});
+
+test("protected endpoints reject missing owner token", async () => {
+  const response = await worker.fetch(request("/v1/memories", "GET", undefined, false), env);
+  assert.equal(response.status, 401);
+});
+
+test("chat rejects invalid JSON and oversized bodies", async () => {
+  const invalid = await worker.fetch(request("/v1/chat", "POST", "{"), env);
+  assert.equal(invalid.status, 400);
+  const oversized = await worker.fetch(request("/v1/chat", "POST", JSON.stringify({ message: "x".repeat(17_000) })), env);
+  assert.equal(oversized.status, 400);
+});
+
+test("memory create, list and delete work with owner authentication", async () => {
+  const created = await worker.fetch(request("/v1/memories", "POST", JSON.stringify({ category: "preference", content: "Reply in Roman Urdu" })), env);
+  assert.equal(created.status, 201);
+  const saved = await created.json() as { id: string; saved: boolean };
+  assert.equal(saved.saved, true);
+
+  const listed = await worker.fetch(request("/v1/memories"), env);
+  const listBody = await listed.json() as { memories: Array<{ id: string; content: string }> };
+  assert.ok(listBody.memories.some((memory) => memory.id === saved.id && memory.content === "Reply in Roman Urdu"));
+
+  const deleted = await worker.fetch(request("/v1/memories/" + saved.id, "DELETE"), env);
+  assert.equal(deleted.status, 200);
+  const afterDelete = await worker.fetch(request("/v1/memories"), env);
+  const afterBody = await afterDelete.json() as { memories: Array<{ id: string }> };
+  assert.ok(!afterBody.memories.some((memory) => memory.id === saved.id));
+});
+
+test("chat calls provider and persists both sides of the conversation", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    choices: [{ message: { content: "Assalam-o-alaikum, Sir." } }],
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  try {
+    const response = await worker.fetch(request("/v1/chat", "POST", JSON.stringify({
+      message: "Salam",
+      conversationId: "conversation_123",
+    })), env);
+    assert.equal(response.status, 200);
+    const result = await response.json() as { reply: string; conversationId: string };
+    assert.equal(result.reply, "Assalam-o-alaikum, Sir.");
+    assert.equal(result.conversationId, "conversation_123");
+    assert.ok(db.chats.some((row) => row.conversation_id === "conversation_123" && row.role === "user" && row.content === "Salam"));
+    assert.ok(db.chats.some((row) => row.conversation_id === "conversation_123" && row.role === "assistant" && row.content === "Assalam-o-alaikum, Sir."));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
