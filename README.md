@@ -85,3 +85,26 @@ Fonts: Geist and Martian Mono, SIL Open Font License 1.1.
 ---
 
 Want a Jarvis built for your own use case? DM [@starloom.in](https://instagram.com/starloom.in). Leave a ⭐ if you like it!
+
+## Private owner login for the standalone Brain
+
+The Pages dashboard uses an isolated owner-login layer. It does not modify the React dashboard source.
+
+- Passwords are verified in the Brain Worker using PBKDF2-HMAC-SHA256 (600,000 iterations).
+- Successful login creates a random 256-bit session. Only its SHA-256 hash is stored in D1.
+- The browser receives an `HttpOnly; Secure; SameSite=Strict; __Host-` cookie. JavaScript cannot read the session.
+- Sessions expire after 30 minutes idle or 12 hours absolute. Logout revokes the server-side session.
+- Login is limited to 5 attempts per IP per 15-minute window.
+- The Worker still requires the private Pages-to-Worker bearer secret as well as a valid owner session.
+- This is a single-owner password gate, not MFA or a full identity provider. Protect the owner password and rotate it if exposed.
+
+### Owner setup (manual Cloudflare secrets; no payment card required)
+
+1. In the `brain` folder run `npm run auth:hash` in a local terminal. Enter a strong passphrase of at least 14 characters. The script masks the input and prints a PBKDF2 hash. Do not paste the password into chat or commit the hash.
+2. In Cloudflare, open the `jarvis-brain-api` Worker settings and add the encrypted secret `JARVIS_OWNER_PASSWORD_HASH` with the generated hash.
+3. Set the Worker secret `JARVIS_API_TOKEN` to a fresh, strong random secret.
+4. In the Pages project `jarvis-react-public-preview`, set encrypted secrets `JARVIS_API_TOKEN` (the same value) and `JARVIS_BRAIN_URL` (the deployed Brain Worker URL).
+5. Apply the new D1 migration `0002_auth_sessions.sql` to the Brain database before enabling the new login flow.
+6. Deploy the Worker and Pages Function code only after reviewing the PR and approving deployment. Then visit `/login` on the dashboard.
+
+The code changes and tests in this branch are not live until the PR is merged and deployments/migration are separately approved. Do not expose the dashboard Brain endpoint before this setup is complete.
