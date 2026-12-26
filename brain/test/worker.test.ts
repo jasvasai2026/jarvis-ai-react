@@ -111,9 +111,15 @@ test("memory create, list and delete work with owner authentication", async () =
 
 test("chat calls provider and persists both sides of the conversation", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({
-    choices: [{ message: { content: "Assalam-o-alaikum, Sir." } }],
-  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  globalThis.fetch = async (input, init) => {
+    assert.ok(String(input).endsWith("/responses"));
+    const payload = JSON.parse(String(init?.body));
+    assert.equal(payload.model, "test-model");
+    assert.ok(payload.instructions.includes("JARVIS"));
+    return new Response(JSON.stringify({
+      output: [{ type: "message", content: [{ type: "output_text", text: "Assalam-o-alaikum, Sir." }] }],
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
   try {
     const response = await worker.fetch(request("/v1/chat", "POST", JSON.stringify({
       message: "Salam",
