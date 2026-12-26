@@ -44,3 +44,22 @@ All `/v1/*` routes require `Authorization: Bearer <JARVIS_API_TOKEN>`. Chat requ
 ## Current limitations
 
 This is the first independent brain service, not a finished autonomous agent. It has no tools, Gmail/WhatsApp access, voice provider, device control, or semantic/vector memory search yet. Do not expose it publicly until secrets, D1, deployment, and end-to-end authentication tests are complete.
+
+## Connect the existing Cloudflare Pages dashboard
+
+The repository includes `functions/api/ask.ts`, a same-origin Cloudflare Pages Function that adapts the dashboard's existing `POST /api/ask` call to `POST /v1/chat` on JARVIS Brain. It keeps the owner bearer token on the server and uses an HttpOnly conversation cookie so follow-up questions retain their conversation.
+
+Configure these values in the **Cloudflare Pages project** for the dashboard (Production and Preview environments as needed):
+
+- Build-time variable: `VITE_LLM=on`.
+- Pages Function runtime variable: `JARVIS_BRAIN_URL=https://<your-deployed-brain-worker>.workers.dev`.
+- Pages Function secret: `JARVIS_API_TOKEN` (the same owner token configured as a secret on the Brain Worker).
+
+Configure these **Worker secrets** on the Brain Worker:
+
+- `JARVIS_API_TOKEN`: a long random owner-only secret.
+- `OPENAI_API_KEY`: the provider API key.
+
+Do not put either secret in a `VITE_*` variable, browser storage, source code, or Git. The Pages Function is only a secure proxy; it does not make the Brain live until the Worker is deployed and its secrets are configured.
+
+Before enabling the Pages build variable, deploy the Brain Worker and test `GET /health` plus an authenticated `POST /v1/chat`. Then deploy the Pages project and test a real dashboard conversation. Keep the existing React component files unchanged.
