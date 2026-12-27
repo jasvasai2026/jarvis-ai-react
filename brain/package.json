@@ -1,0 +1,22 @@
+{
+  "name": "jarvis-brain-api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "test:unit": "tsx --test test/worker.test.ts",
+    "test:integration": "tsx --test test/d1.integration.test.ts",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 migrations apply jarvis-brain-db --local",
+    "db:remote": "wrangler d1 migrations apply jarvis-brain-db --remote",
+    "auth:hash": "node scripts/create-owner-password-hash.mjs"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.54.0"
+  }
+}

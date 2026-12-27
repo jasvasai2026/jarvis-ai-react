@@ -1,0 +1,19 @@
+name = "jarvis-brain-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-26"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "jarvis-brain-db"
+database_id = "65961fff-40d5-421c-9730-180905219295"
+migrations_dir = "migrations"
+
+[vars]
+AI_PROVIDER = "gemini"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_FALLBACK_MODEL = "gemini-3.8-flash"
+OPENAI_BASE_URL = "https://api.openai.com/v1"
+ALLOWED_ORIGIN = "https://jarvis-react-public-preview.pages.dev"
+
+[triggers]
+crons = ["17 3 * * *"]
