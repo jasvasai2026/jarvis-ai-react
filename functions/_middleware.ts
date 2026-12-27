@@ -6,6 +6,14 @@ export const onRequest = async ({ request, env, next }: Context): Promise<Respon
   if (url.pathname === "/login" || url.pathname === "/api/auth/login" || url.pathname === "/api/auth/logout") return next();
   const wantsHtml = (request.headers.get("Accept") ?? "").includes("text/html");
   const isApi = url.pathname.startsWith("/api/");
+
+  // Public, display-only dashboard preview. API routes remain behind owner authentication.
+  if (url.pathname === "/" && url.searchParams.get("view") === "1" && wantsHtml) {
+    const response = await next();
+    const headers = new Headers(response.headers);
+    headers.set("Cache-Control", "no-store");
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  }
   if (!wantsHtml && !isApi) return next();
 
   const token = request.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-jarvis_session=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
