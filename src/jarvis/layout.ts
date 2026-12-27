@@ -1,10 +1,9 @@
 import type { PanelId } from './data'
 import { CORE_H, CORE_W } from './core/world'
 
-/** The page: 1440 × 810 px, everything at a fixed place. */
-export const PAGE = { w: 1440, h: 810 }
-/** The middle of the core. */
-export const CORE = { x: 720, y: 290 }
+/** MAYA OS-inspired workspace: 1600 × 810 px, scaled to the available viewport. */
+export const PAGE = { w: 1600, h: 810 }
+export const CORE = { x: 800, y: 290 }
 export const CORE_BOX = { x: CORE.x - CORE_W / 2, y: CORE.y - CORE_H / 2, w: CORE_W, h: CORE_H }
 
 export interface Box {
@@ -14,12 +13,12 @@ export interface Box {
   h: number
 }
 export const PANELS: Record<PanelId, Box> = {
-  log: { x: 18, y: 54, w: 322, h: 306 },
-  services: { x: 18, y: 372, w: 322, h: 204 },
-  compute: { x: 18, y: 588, w: 322, h: 168 },
-  revenue: { x: 1100, y: 54, w: 322, h: 232 },
-  visitors: { x: 1100, y: 298, w: 322, h: 262 },
-  today: { x: 1100, y: 572, w: 322, h: 184 },
+  log: { x: 210, y: 54, w: 322, h: 306 },
+  services: { x: 210, y: 372, w: 322, h: 204 },
+  compute: { x: 210, y: 588, w: 322, h: 168 },
+  revenue: { x: 1260, y: 54, w: 322, h: 232 },
+  visitors: { x: 1260, y: 298, w: 322, h: 262 },
+  today: { x: 1260, y: 572, w: 322, h: 184 },
 }
 export const ORDER: PanelId[] = ['services', 'visitors', 'log', 'revenue', 'compute', 'today']
 
