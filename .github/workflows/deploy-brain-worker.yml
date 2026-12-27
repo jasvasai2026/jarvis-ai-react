@@ -35,7 +35,7 @@ jobs:
 
       - name: Apply pending remote D1 migrations
         working-directory: brain
-        run: npx wrangler@4 d1 migrations apply jarvis-brain-db --remote --config wrangler.toml --yes
+        run: npx wrangler@4 d1 migrations apply jarvis-brain-db --remote --config wrangler.toml --force
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: "37e38a1f560c335a2e8bde4e6773c55d"
