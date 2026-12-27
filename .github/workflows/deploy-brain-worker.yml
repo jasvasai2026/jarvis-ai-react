@@ -1,0 +1,48 @@
+name: Deploy JARVIS Brain Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: "Confirm applying pending D1 migrations and deploying jarvis-brain-api"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-jarvis-brain-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: inputs.confirm_deploy == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Brain dependencies
+        working-directory: brain
+        run: npm install --no-audit --no-fund
+
+      - name: Apply pending remote D1 migrations
+        working-directory: brain
+        run: npx wrangler@4 d1 migrations apply jarvis-brain-db --remote --config wrangler.toml --yes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "37e38a1f560c335a2e8bde4e6773c55d"
+
+      - name: Deploy JARVIS Brain Worker
+        working-directory: brain
+        run: npx wrangler@4 deploy --config wrangler.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "37e38a1f560c335a2e8bde4e6773c55d"
