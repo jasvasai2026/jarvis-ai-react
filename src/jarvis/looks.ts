@@ -2,23 +2,19 @@
  * The colour looks. One object is the whole look: the page sets it as CSS variables, the core's shaders read the same
  * values, so panels, rings, particles and charts can never disagree. Add a look by adding an object.
  */
-export type LookId = 'arc-cyan' | 'ember-gold' | 'crimson-ops' | 'emerald-grid' | 'violet' | 'ice'
+export type LookId = 'arc-cyan' | 'ember-gold' | 'crimson-ops' | 'emerald-grid' | 'violet' | 'ice' | 'maya-os'
 
 export interface Look {
   id: LookId
   label: string
   tone: 'light' | 'dark'
-  /** Page: the edge and the glow in the middle. */
   bg: string
   bg2: string
-  /** Panels: fill, hairline. */
   panel: string
   line: string
-  /** Text: main, quiet, faint. */
   ink: string
   dim: string
   faint: string
-  /** Main colour, the second colour, trouble, all well. */
   accent: string
   second: string
   hot: string
@@ -55,6 +51,11 @@ export const LOOKS: Look[] = [
     id: 'ice', label: 'Ice', tone: 'light',
     bg: '#e9eef5', bg2: '#ffffff', panel: 'rgba(255, 255, 255, 0.72)', line: 'rgba(24, 50, 120, 0.16)',
     ink: '#0b1533', dim: '#52608a', faint: '#8b97b8', accent: '#1d3bd1', second: '#0b8fb3', hot: '#e02b36', ok: '#0a8f5b',
+  },
+  {
+    id: 'maya-os', label: 'MAYA OS · Turquoise', tone: 'dark',
+    bg: '#060D1A', bg2: '#0A1B27', panel: 'rgba(7, 25, 35, 0.78)', line: 'rgba(28, 75, 79, 0.78)',
+    ink: '#E9FFF9', dim: '#9DB5BA', faint: '#527A7D', accent: '#57F5DF', second: '#E7F7FF', hot: '#FF6B7A', ok: '#57F5DF',
   },
 ]
 
