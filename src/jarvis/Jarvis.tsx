@@ -9,7 +9,7 @@ import { CORE, CORE_BOX, ORDER, PAGE, PANELS, thread } from './layout'
 import { LINES } from './lines'
 import { lookById, wear, type Look, type LookId } from './looks'
 import { ComputePanel, LogPanel, RevenuePanel, ServicesPanel, TodayPanel, VisitorsPanel } from './panels'
-import { AssistantContext, useDraw, useView } from './use-assistant'
+import { AssistantContext, useAssistant, useDraw, useView } from './use-assistant'
 import './jarvis.css'
 
 export interface JarvisHandle {
@@ -162,6 +162,7 @@ export function Jarvis({ ref, look = 'arc-cyan', muted = false, mark, onRollback
           <div ref={ring} className="jv-ring" style={{ left: CORE.x, top: CORE.y }} />
           <Unfold />
           <TopBar />
+          <MayaSidebar />
           <LogPanel />
           <ServicesPanel />
           <ComputePanel />
@@ -174,6 +175,41 @@ export function Jarvis({ ref, look = 'arc-cyan', muted = false, mark, onRollback
         </div>
       </div>
     </AssistantContext>
+  )
+}
+
+/** Navigation shell inspired by MAYA OS. It routes to existing JARVIS topics only. */
+function MayaSidebar() {
+  const a = useAssistant()
+  const { focus, open, phase } = useView()
+  const go = (topic?: Topic) => {
+    if (!open) {
+      a.wake(false)
+      return
+    }
+    if (topic) a.tell(topic)
+    else a.update()
+  }
+  return (
+    <aside className="maya-sidebar jv-zone" aria-label="JARVIS navigation">
+      <div className="maya-sidebar__brand">
+        <span className="maya-sidebar__mark">J</span>
+        <div><b>J.A.R.V.I.S.</b><small>PERSONAL AI INTERFACE</small></div>
+      </div>
+      <div className="maya-sidebar__section">WORKSPACE</div>
+      <nav className="maya-sidebar__nav">
+        <button type="button" data-active={!focus} onClick={() => go()}><span>⌂</span> Overview</button>
+        <button type="button" data-active={focus === 'revenue'} onClick={() => go('revenue')}><span>◫</span> Revenue</button>
+        <button type="button" data-active={focus === 'visitors'} onClick={() => go('visitors')}><span>◎</span> Live traffic</button>
+        <button type="button" data-active={focus === 'services' || focus === 'log'} onClick={() => go('servers')}><span>▦</span> System health</button>
+      </nav>
+      <div className="maya-sidebar__section maya-sidebar__section--lower">ASSISTANT</div>
+      <div className="maya-sidebar__status">
+        <i data-online={phase !== 'standby'} />
+        <div><b>{phase === 'standby' ? 'STANDBY' : 'ONLINE'}</b><small>JARVIS CORE</small></div>
+      </div>
+      <div className="maya-sidebar__hint">SPACE · WAKE<br />ESC · STANDBY</div>
+    </aside>
   )
 }
 

@@ -120,3 +120,50 @@
   outline: 2px solid #57F5DF;
   outline-offset: 3px;
 }
+
+
+/* Full MAYA OS-inspired workspace layout. Existing assistant panels and logic remain intact. */
+.jv-stage { width: 1600px; height: 810px; }
+.jv-ground {
+  background: radial-gradient(620px 460px at 800px 290px, #0A1B27, transparent 100%), #060D1A;
+}
+.jv-ground::after {
+  background-size: 36px 36px;
+  mask-image: radial-gradient(720px 460px at 800px 330px, rgba(0,0,0,.48), transparent);
+  -webkit-mask-image: radial-gradient(720px 460px at 800px 330px, rgba(0,0,0,.48), transparent);
+}
+.maya-sidebar {
+  position: absolute; left: 18px; top: 54px; width: 176px; height: 702px; z-index: 3;
+  display: flex; flex-direction: column; padding: 16px 12px;
+  border: 1px solid rgba(28,75,79,.82); border-radius: 10px;
+  background: linear-gradient(180deg, rgba(7,25,35,.97), rgba(4,15,25,.96));
+  box-shadow: inset 0 0 0 1px rgba(87,245,223,.035), 0 0 20px rgba(0,0,0,.18);
+  color: #E9FFF9; font-family: 'Inter', Arial, sans-serif;
+}
+.maya-sidebar__brand { display:flex; align-items:center; gap:9px; padding:3px 2px 18px; border-bottom:1px solid rgba(28,75,79,.8); }
+.maya-sidebar__mark { display:grid; place-items:center; width:32px; height:32px; border:1px solid rgba(87,245,223,.7); border-radius:8px; color:#57F5DF; font:700 18px 'Orbitron',sans-serif; box-shadow:0 0 14px rgba(87,245,223,.12); }
+.maya-sidebar__brand b { display:block; font:600 10px 'Orbitron',sans-serif; letter-spacing:.07em; }
+.maya-sidebar__brand small { display:block; margin-top:4px; color:#789497; font-size:7px; letter-spacing:.08em; white-space:nowrap; }
+.maya-sidebar__section { margin:20px 5px 9px; color:#64888A; font-size:8px; font-weight:700; letter-spacing:.14em; }
+.maya-sidebar__nav { display:grid; gap:5px; }
+.maya-sidebar__nav button { display:flex; align-items:center; gap:10px; width:100%; min-height:37px; padding:0 10px; border:1px solid transparent; border-radius:7px; color:#9DB5BA; background:transparent; text-align:left; font-size:10px; cursor:pointer; transition:background .18s,border-color .18s,color .18s,box-shadow .18s; }
+.maya-sidebar__nav button span { width:15px; color:#57BFB5; font-size:15px; text-align:center; }
+.maya-sidebar__nav button:hover,
+.maya-sidebar__nav button[data-active='true'] { color:#E9FFF9; border-color:rgba(87,245,223,.38); background:linear-gradient(90deg,rgba(87,245,223,.14),rgba(87,245,223,.035)); box-shadow:inset 2px 0 #57F5DF,0 0 14px rgba(87,245,223,.06); }
+.maya-sidebar__nav button[data-active='true'] span { color:#57F5DF; }
+.maya-sidebar__section--lower { margin-top:auto; }
+.maya-sidebar__status { display:flex; align-items:center; gap:9px; padding:10px 8px; border:1px solid rgba(28,75,79,.75); border-radius:7px; background:rgba(4,19,27,.72); }
+.maya-sidebar__status i { width:7px; height:7px; flex:none; border-radius:50%; background:#789497; }
+.maya-sidebar__status i[data-online='true'] { background:#57F5DF; box-shadow:0 0 10px #57F5DF; }
+.maya-sidebar__status b { display:block; color:#E9FFF9; font-size:9px; letter-spacing:.08em; }
+.maya-sidebar__status small { display:block; margin-top:3px; color:#64888A; font-size:7px; letter-spacing:.1em; }
+.maya-sidebar__hint { margin:13px 4px 0; color:#527A7D; font:7px/1.8 'Inter',sans-serif; letter-spacing:.1em; }
+.jv-mini[data-at='tl'], .jv-mini[data-at='bl'] { left:550px; }
+.jv-mini[data-at='tr'], .jv-mini[data-at='br'] { left:1110px; }
+.jv-dialogue { left:582px; width:436px; }
+.jv-strip { left:210px; right:340px; top:768px; }
+.jv-top { left:18px; right:18px; }
+@media (max-width: 900px) {
+  .maya-sidebar { padding-left:9px; padding-right:9px; }
+  .maya-sidebar__brand small { font-size:6px; }
+}
